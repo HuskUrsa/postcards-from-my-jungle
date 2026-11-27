@@ -1,42 +1,23 @@
-# Design System: `0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds`
+# The flooded ward
 
-## Visual Direction
+The interactive bestiary *0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds* opens at eye height in a crypt. Katak hangs in front of a caged anatomical figure. A few steps sideways change which wire crosses its face. The three viewpoints are the ward, a breach beside the mesh, and the wheelchair passage.
 
-Architectural luxury darkroom built as an interactive 3D WebGL sanctuary for fifty 64×64 DDPM-1000 diffusion specimens mapped onto the canonical 10-zone CCRU Decimal Numogram. High-contrast obsidian ground, champagne gold precision hairlines, and imperial crimson ritual telemetry combine Cartier editorial restraint with a tactile spatial world.
+## Geometry and light
 
-## Color Tokens
+A section of the St Pancras crypt meets a barrel vault and corroded conduit. The Hungarian gate and Portuguese ornament sit partly inside the masonry. The six-armed anatomical study hangs by several points. The stone floor uses one uniform scale for both horizontal coordinates of the source Numogram. Each current has a directional incision. The Zero Gate stays dark. Two independently unwrapped 2048-pixel atlases carry indirect Cycles lighting for the ward and the passage.
 
-| Token | Hex / Value | Role |
-|---|---|---|
-| `--void` | `#050406` | Deep obsidian canvas and WebGL fog floor |
-| `--surface` | `rgba(11, 9, 13, 0.78)` | Floating translucent HUD pill chrome |
-| `--surface-strong` | `rgba(12, 10, 14, 0.92)` | Editorial inspection sheet, floating dock, modals |
-| `--ivory` | `#f4efe6` | Primary display and reading typography |
-| `--ivory-soft` | `#cec7bc` | Secondary body prose |
-| `--muted` | `#938b80` | Metadata keys and keyboard hints |
-| `--gold` | `#c9a96e` | Structural accents, Syzygy crowns, Numogram currents |
-| `--gold-bright` | `#e5c98f` | Active highlights, cipher totals, hover accents |
-| `--crimson` | `#c82228` | Active invocation button, tethers, Axsys crash accent |
-| `--ok` | `#68b884` | Strict Land 2025 AQ rule pass badge |
+The moving torch casts a direct shadow. The static room reflection and a planar reflection in the standing water pick up the green CRT and amber flames. The mist resolves against the room depth at each pixel. Source colours stay in a 50-layer sRGB texture. A fixed specimen coordinate system preserves its orientation when the visitor turns.
 
-## Typography (Self-Hosted Variable WOFF2)
+## Type and controls
 
-- **Display serif (`--serif`):** `Bodoni Moda` (`400..900`) for entity titles, intro title, xenoglossic utterances, and monolith crests.
-- **Body grotesque (`--sans`):** `Manrope` (`300..800`) for plain-English explanations, controls, and long-form editorial notes.
-- **Data monospace (`--mono`):** `JetBrains Mono` (`400..700`) with `font-variant-numeric: tabular-nums` for zone coordinates, AQ/Synx cipher traces, and ML metrics.
+IM FELL English sets the specimen name and its utterance. The name has a selectable first impression and a displaced second impression. Courier Prime sets tape, coordinate and audit figures. Restricted Noto Serif and DejaVu Sans Mono faces supply the Cyrillic and symbol glyphs. The red square and projected leader mark a selectable encounter. The dossier shades the right side on desktop and the lower portion on mobile.
 
-## Spatial Architecture & Custom GLSL Shaders
+Drag to look. WASD moves through the ward and Q/E changes height. Keys 1, 2 and 3 select the three views. The arrow keys turn plates. Space plays the selected recording. G opens the contact sheet, L shows the training evidence, and ? opens the field guide. Slash places the summoning phrase over the existing view. Escape closes the reading surface.
 
-Six custom GLSL shaders run inside a Three.js `EffectComposer` pipeline (`RenderPass` -> `UnrealBloomPass` -> `OpticalPostShader` -> `OutputPass`):
+## Local build and artwork
 
-1. **Abyssal Sky Dome (`SKY_FRAG`):** 3D fractional Brownian motion atmospheric haze tinted dynamically by active Numogram stratum (Warp / Torque / Plex) and audio bass.
-2. **Liquid-Obsidian Ritual Floor (`FLOOR_FRAG`):** Domain-warped obsidian plane with concentric decimal compass rings, 10 radial spokes, and expanding shockwave rings triggered on click or summon.
-3. **3D Relief Demon Relics (`DEMON_VERT` + `DEMON_FRAG`):** Real-time luminance-driven vertex relief displacement of all 50 DDPM specimens, perturbed sculptural normals, Fresnel champagne-crimson rim lighting, optical chromatic dispersion, and audio-reactive pulse.
-4. **Obsidian Zone Monoliths (`MONOLITH_FRAG`):** Hexagonal Fresnel pillars positioned across the three canonical strata (`Warp +3.4`, `Torque +0.2`, `Plex -2.6`) with rotating metallic rings and canvas-rendered `Bodoni Moda` numeral crests.
-5. **Flowing Energy Conduits (`FLOW_FRAG`):** Additive spline tubes animating the 5 Syzygy bridges, 5 primary Currents, Triangular Gates, toggleable Iron Law of Six (`2^n` loop), and unlockable Katak Convergence (`5::4 -> 1`).
-6. **Optical Post Pass (`OpticalPostShader`):** Subtle chromatic edge vignette, audio peak dispersion, and Axsys diagonal time-lag tear shader (`X`×3 or `axsys` summon).
+Run `npm ci` and `npm run build`. Serve the repository root with `python3 -m http.server`. The root also contains the unmodified course media and codex used by the bundle.
 
-## Motion & Audio Craft
+The checked-in web assets are sufficient to run the work. For a new bake, install Pillow and Shapely 2.1 or newer in the local Python environment at `.venv`. Run `python scripts/fetch_ward_assets.py` and `python scripts/fetch_ward_scans.py`. In Blender run `build_held_torch.py`, `prepare_ward_scans.py`, `build_ward_anatomy.py`, and finally `build_ward_blender.py` as background Python scripts from the project root. Raw files and the comparison Cycles render live in the ignored `blender_assets` directory. The verification captures live in `.impeccable/ward-verification`.
 
-- **UI Motion (`motion/react`):** Spring-driven inspection drawer (`duration: 0.45, bounce: 0.12`), shared-element `layoutId` segmented tab indicator, reduced-motion compliance via `<MotionConfig reducedMotion="user">`, and instant zero-delay keyboard navigation (`←`/`→`, `Space`, `/`, `WASD/QE`, `O`, `G`, `L`, `X`×3).
-- **Procedural Earcandy + AudioLDM (`SoundEngine.js`):** Web Audio API micro-synthesizer for zone-tuned hover chimes, AQ-scaled typing relay ticks, camera glide whoosh, and sub-bass summon gongs, layered with a live FFT analyzer driving both the 3D shader uniforms and the inspection sheet oscilloscope for all 16 pre-trained AudioLDM clips.
+To repeat the browser checks, serve the repository root on `127.0.0.1:8194`, set `CHROMIUM_PATH` to a local Chromium executable, and run `node scripts/verify_ward.mjs`. It captures six views at each size and three angles of Katak with halation disabled.

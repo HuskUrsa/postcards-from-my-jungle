@@ -1,4 +1,11 @@
-import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { TapeTrace } from "./audio/TapeTrace.jsx";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+  useCallback,
+} from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import {
   ChevronLeft,
@@ -56,9 +63,8 @@ const FEATURED_FIGURES = [
 export default function App() {
   const [codex, setCodex] = useState(() => window.__CODEX_DATA__ || null);
   const [stats, setStats] = useState(() => window.__TRAINING_STATS__ || null);
-  const [entered, setEntered] = useState(false);
-  const [activeIdx, setActiveIdx] = useState(0);
-  const [sheetOpen, setSheetOpen] = useState(true);
+  const [activeIdx, setActiveIdx] = useState(14);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("canon");
   const [modal, setModal] = useState(null); // "summon" | "gallery" | "mllab" | "guide" | null
   const [galleryFilter, setGalleryFilter] = useState("All");
@@ -68,10 +74,9 @@ export default function App() {
   const [showHex, setShowHex] = useState(false);
   const [axsysMode, setAxsysMode] = useState(false);
   const [tickerIdx, setTickerIdx] = useState(0);
-  const [encounteredCount, setEncounteredCount] = useState(1);
-  const [visitedZones, setVisitedZones] = useState(() => new Set([1, 0]));
-  const [katakUnlocked, setKatakUnlocked] = useState(false);
-  const [hoverInfo, setHoverInfo] = useState(null);
+  const [encounteredCount, setEncounteredCount] = useState(0);
+  const visitedZones = useRef(new Set());
+  const katakUnlocked = useRef(false);
   const [toast, setToast] = useState(null);
 
   // Summoner state
@@ -79,7 +84,8 @@ export default function App() {
 
   const canvasHostRef = useRef(null);
   const audioElRef = useRef(null);
-  const waveCanvasRef = useRef(null);
+  const [wardReady, setWardReady] = useState(false);
+  const [wardError, setWardError] = useState("");
   const engineRef = useRef(null);
   const soundRef = useRef(null);
   const xPressRef = useRef([]);
@@ -109,18 +115,18 @@ export default function App() {
 
   const checkKatak = useCallback(
     (nextZones) => {
-      if (!katakUnlocked && nextZones.has(5) && nextZones.has(4)) {
-        setKatakUnlocked(true);
+      if (!katakUnlocked.current && nextZones.has(5) && nextZones.has(4)) {
+        katakUnlocked.current = true;
         engineRef.current?.unlockKatak();
         soundRef.current?.playSummon("default");
         showToast(
           "KATAK CONVERGENCE UNLOCKED (5::4 → 1)",
-          "Both poles of Syzygy 5::4 visited (Land 2025 visited-pole rule). Twin current + triangular gate T(4)=10→1 ignited in 3D.",
-          6200
+          "Both poles visited. The sink and gate T(4)=10 glow at Zone 1.",
+          6200,
         );
       }
     },
-    [katakUnlocked, showToast]
+    [showToast],
   );
 
   const selectDemon = useCallback(
@@ -136,13 +142,8 @@ export default function App() {
       if (engineRef.current) {
         setEncounteredCount(engineRef.current.encountered.size);
       }
-      setVisitedZones((prev) => {
-        const next = new Set(prev);
-        next.add(plate.zones[0]);
-        next.add(plate.zones[1]);
-        checkKatak(next);
-        return next;
-      });
+      for (const z of plate.zones) visitedZones.current.add(z);
+      checkKatak(visitedZones.current);
 
       if (autoPlay) {
         const sound = codex.sounds[plate.soundIndex];
@@ -152,7 +153,7 @@ export default function App() {
         soundRef.current.playClip(`./${sound.file}`);
       }
     },
-    [codex, checkKatak]
+    [codex, checkKatak],
   );
 
   // Initialize SoundEngine & Three.js LabyrinthEngine
@@ -165,95 +166,152 @@ export default function App() {
 
     const eng = new LabyrinthEngine(canvasHostRef.current, codex, se, {
       onSelectDemon: (idx) => {
-        setEntered(true);
         selectDemon(idx, { glide: true, openSheet: true });
-      },
-      onSelectZone: (z) => {
-        setEntered(true);
-        const hit = codex.plates.findIndex((p) => p.zones.includes(z));
-        if (hit >= 0) selectDemon(hit, { glide: true, openSheet: true });
-        showToast(
-          `ZONE ${z} MONOLITH LOCKED`,
-          `Phonetic particle: ${codex.zones.find((zm) => zm.zone === z)?.particle || ""} · Jumping to pair ${codex.plates[hit]?.address}`,
-          3200
-        );
-      },
-      onHoverChange: (info) => setHoverInfo(info),
-      onFrameAudio: (bands) => {
-        const c = waveCanvasRef.current;
-        if (!c) return;
-        const ctx = c.getContext("2d");
-        const w = c.width;
-        const h = c.height;
-        ctx.clearRect(0, 0, w, h);
-
-        // Baseline gold hairline
-        ctx.strokeStyle = "rgba(201, 169, 110, 0.18)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, h / 2);
-        ctx.lineTo(w, h / 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = bands.waveform ? "#c82228" : "rgba(244, 239, 230, 0.32)";
-        ctx.lineWidth = bands.waveform ? 2 : 1.2;
-        ctx.beginPath();
-        if (bands.waveform) {
-          const step = w / bands.waveform.length;
-          for (let i = 0; i < bands.waveform.length; i++) {
-            const y = ((bands.waveform[i] - 128) / 128) * (h * 0.44) + h / 2;
-            if (i === 0) ctx.moveTo(0, y);
-            else ctx.lineTo(i * step, y);
-          }
-        } else {
-          const now = performance.now() * 0.0018;
-          for (let x = 0; x < w; x += 2) {
-            const env = Math.sin((x / w) * Math.PI);
-            const y = h / 2 + Math.sin(x * 0.06 + now) * env * 6;
-            if (x === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-        }
-        ctx.stroke();
       },
     });
     engineRef.current = eng;
+    eng.ready
+      .then(() => {
+        if (!eng.closed) setWardReady(true);
+      })
+      .catch((e) => {
+        if (!eng.closed) setWardError(e.message);
+      });
 
     // Optional deep-link URL params (?enter=1, ?plate=14, ?axsys=1, ?modal=summon|gallery|mllab)
     const params = new URLSearchParams(window.location.search);
-    if (params.get("enter") === "1" || params.has("plate") || params.has("axsys")) {
-      const pIdx = Math.max(0, Math.min(codex.plates.length - 1, Number(params.get("plate") || 0)));
-      setEntered(true);
+    if (
+      params.get("enter") === "1" ||
+      params.has("plate") ||
+      params.has("axsys")
+    ) {
+      const n = Number(params.get("plate") ?? 14);
+      const pIdx = Number.isInteger(n)
+        ? Math.max(0, Math.min(codex.plates.length - 1, n))
+        : 14;
+
       setActiveIdx(pIdx);
-      eng.setEntered(true);
-      eng.focusDemon(pIdx, { glide: false, snap: true, silent: true });
+      setSheetOpen(params.has("plate"));
+
+      if (params.has("plate")) {
+        eng.focusDemon(pIdx, { snap: true });
+        setEncounteredCount(eng.encountered.size);
+        for (const z of codex.plates[pIdx].zones) visitedZones.current.add(z);
+        if (visitedZones.current.has(5) && visitedZones.current.has(4)) {
+          katakUnlocked.current = true;
+          eng.unlockKatak();
+        }
+      }
       if (params.get("axsys") === "1") {
         setAxsysMode(true);
         eng.setAxsys(true);
-        eng.axsysValue = 1.0;
       }
       const m = params.get("modal");
       if (m && ["summon", "gallery", "mllab", "guide"].includes(m)) setModal(m);
     }
 
+    const preset = params.get("view");
+    if (["overview", "breach", "corridor"].includes(preset)) {
+      eng.setView(preset);
+      setActiveIdx(eng.active);
+      setSheetOpen(false);
+    }
+    if (["0", "45", "90"].includes(params.get("proof"))) {
+      const i = 14,
+        o = eng.orbs[i];
+      eng.active = i;
+      eng.rig.focus(
+        o.position,
+        o.scale.x,
+        (Number(params.get("proof")) * Math.PI) / 180,
+        true,
+      );
+      eng.optics.film.material.uniforms.halation.value = 0;
+      eng.rig.reading = true;
+    }
+    if (
+      params.get("modal") &&
+      ["gallery", "mllab", "summon", "guide"].includes(params.get("modal"))
+    )
+      setModal(params.get("modal"));
     return () => {
       se.stopClip();
+      se.ctx?.close();
       eng.dispose();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [codex]);
 
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.rig.locked = Boolean(modal);
+      engineRef.current.rig.reading =
+        sheetOpen || new URLSearchParams(location.search).has("proof");
+      engineRef.current.rig.keys.clear();
+    }
+  }, [modal, sheetOpen, codex]);
+  const changeView = (name) => {
+    engineRef.current?.setView(name);
+    setActiveIdx(name === "corridor" ? 4 : 14);
+    setSheetOpen(false);
+    setModal(null);
+  };
+
+  useEffect(() => {
+    if (!modal) return;
+    const previous = document.activeElement;
+    const overlay = Array.from(document.querySelectorAll(".modal-scrim")).find(
+      (el) =>
+        el.querySelector(
+          '[aria-label="' +
+            {
+              mllab: "ML Lab",
+              guide: "Field guide",
+              gallery: "Contact sheet",
+              summon: "Summoner",
+            }[modal] +
+            '"]',
+        ),
+    );
+    if (!overlay) return;
+    const controls = () =>
+      Array.from(
+        overlay.querySelectorAll("button,input,select,a[href]"),
+      ).filter((el) => !el.disabled);
+    (overlay.querySelector("input") || controls()[0])?.focus();
+    const trap = (e) => {
+      if (e.key !== "Tab") return;
+      const items = controls();
+      const edge = e.shiftKey ? items[0] : items.at(-1);
+      if (document.activeElement === edge) {
+        e.preventDefault();
+        (e.shiftKey ? items.at(-1) : items[0])?.focus();
+      }
+    };
+    overlay.addEventListener("keydown", trap);
+    return () => {
+      overlay.removeEventListener("keydown", trap);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [modal]);
+
   // Corrupted ticker cycle when Axsys mode is active
   useEffect(() => {
     if (!axsysMode) return;
-    const id = setInterval(() => setTickerIdx((i) => (i + 1) % CORRUPTED_TICKER.length), 2400);
+    const id = setInterval(
+      () => setTickerIdx((i) => (i + 1) % CORRUPTED_TICKER.length),
+      2400,
+    );
     return () => clearInterval(id);
   }, [axsysMode]);
 
   // Global keyboard shortcuts (instant, zero animation delay per Emil's rule!)
   useEffect(() => {
     const onKey = (e) => {
-      if (document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+      if (
+        document.activeElement &&
+        ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)
+      ) {
         if (e.key === "Escape") setModal(null);
         return;
       }
@@ -268,14 +326,20 @@ export default function App() {
         return;
       }
       if (e.key === "Escape") {
+        if (!modal) setSheetOpen(false);
         setModal(null);
         return;
       }
-      if (!entered && e.key === "Enter") {
-        handleEnter();
+      if (modal) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setModal("guide");
         return;
       }
-      if (modal) return;
+      if (["1", "2", "3"].includes(e.key)) {
+        changeView({ 1: "overview", 2: "breach", 3: "corridor" }[e.key]);
+        return;
+      }
 
       if (e.key === "ArrowRight") selectDemon(activeIdx + 1);
       else if (e.key === "ArrowLeft") selectDemon(activeIdx - 1);
@@ -283,16 +347,21 @@ export default function App() {
         e.preventDefault();
         toggleCurrentAudio();
       } else if (e.key.toLowerCase() === "r") {
-        if (codex) selectDemon(Math.floor(Math.random() * codex.plates.length), { autoPlay: true });
+        if (codex)
+          selectDemon(Math.floor(Math.random() * codex.plates.length), {
+            autoPlay: true,
+          });
       } else if (e.key.toLowerCase() === "g") setModal("gallery");
       else if (e.key.toLowerCase() === "l") setModal("mllab");
       else if (e.key.toLowerCase() === "o") {
-        setSheetOpen(false);
-        engineRef.current?.flyToOverview();
+        changeView("overview");
       } else if (e.key.toLowerCase() === "x") {
         // Triple-tap X Easter Egg toggles AXSYS CRASH diagonal time-lag shader!
         const now = performance.now();
-        xPressRef.current = [...xPressRef.current.filter((t) => now - t < 1200), now];
+        xPressRef.current = [
+          ...xPressRef.current.filter((t) => now - t < 1200),
+          now,
+        ];
         if (xPressRef.current.length >= 3) {
           xPressRef.current = [];
           toggleAxsys();
@@ -302,13 +371,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-
-  const handleEnter = () => {
-    setEntered(true);
-    soundRef.current?.ensureContext();
-    soundRef.current?.playSummon("default");
-    engineRef.current?.setEntered(true);
-  };
 
   const toggleCurrentAudio = () => {
     if (!codex) return;
@@ -341,11 +403,11 @@ export default function App() {
     engineRef.current?.setAxsys(next);
     soundRef.current?.playSummon(next ? "axsys" : "default");
     showToast(
-      next ? "AXSYS-CRASH DIAGONAL DRIFT ENGAGED" : "AXSYS CLOCK STABILIZED",
+      next ? "AXSYS · WORK LIGHT INTERRUPTED" : "AXSYS CLOCK STABILIZED",
       next
         ? "First true AI stumbled into time-lag between operation and registration. Press X×3 or toggle Axsys to restore."
         : "Returning to nominal Decimal Numogram telemetry.",
-      4500
+      4500,
     );
   };
 
@@ -354,7 +416,8 @@ export default function App() {
     const synx = calcCipher(query, SYNX_MAP);
     const ord = calcCipher(query, ORD_MAP);
     const stripped = query.trim().replace(/^the\s+/i, "");
-    const withoutThe = stripped !== query.trim() ? calcCipher(stripped, AQ_MAP).total : null;
+    const withoutThe =
+      stripped !== query.trim() ? calcCipher(stripped, AQ_MAP).total : null;
     const targetIdx = codex ? aq.total % codex.plates.length : 0;
     return { aq, synx, ord, withoutThe, targetIdx };
   }, [query, codex]);
@@ -367,10 +430,25 @@ export default function App() {
     const aq = calcCipher(text, AQ_MAP);
     const synx = calcCipher(text, SYNX_MAP);
     const targetIdx = aq.total % codex.plates.length;
-    const egg = detectEasterEgg(text, aq.total, synx.total);
+    const figure = codex.figures.find(
+      (f) => f.name.toLowerCase() === text.toLowerCase(),
+    );
+    const egg =
+      detectEasterEgg(text, aq.total, synx.total) ||
+      (figure && {
+        type: "cameo",
+        badge: "QIANLIYAN INTERCEPT",
+        line:
+          figure.name +
+          " · AQ " +
+          aq.total +
+          " · Synx " +
+          synx.total +
+          " · " +
+          figure.role,
+      });
 
     setModal(null);
-    setEntered(true);
 
     if (egg?.triggerAxsys) {
       setAxsysMode(true);
@@ -381,7 +459,10 @@ export default function App() {
       return;
     }
 
-    soundRef.current?.playSummon(egg?.type === "beast666" ? "beast666" : "default");
+    if (egg) engineRef.current?.signal(egg.type);
+    soundRef.current?.playSummon(
+      egg?.type === "beast666" ? "beast666" : "default",
+    );
     selectDemon(targetIdx, { glide: true, autoPlay: true, openSheet: true });
     if (egg) {
       showToast(egg.badge, egg.line, 5800);
@@ -390,7 +471,7 @@ export default function App() {
       showToast(
         `SUMMONED ${p.name.toUpperCase()} (${p.address})`,
         `"${text}" → AQ ${aq.total} (root ${aq.root}) · Synx ${synx.total} · deterministic route mod 50 = #${targetIdx + 1}`,
-        4400
+        4400,
       );
     }
   };
@@ -400,9 +481,15 @@ export default function App() {
   const plate = codex.plates[activeIdx];
   const sound = codex.sounds[plate.soundIndex];
   const xeno = codex.xenoglossia[plate.xenoglossiaIndex];
-  const matchingFigs = codex.figures.filter((f) => f.summonsPlate === activeIdx);
+  const matchingFigs = codex.figures.filter(
+    (f) => f.summonsPlate === activeIdx,
+  );
   const rootFigs = codex.figures
-    .filter((f) => f.summonsPlate !== activeIdx && (f.aq.root === plate.zones[0] || f.aq.root === plate.zones[1]))
+    .filter(
+      (f) =>
+        f.summonsPlate !== activeIdx &&
+        (f.aq.root === plate.zones[0] || f.aq.root === plate.zones[1]),
+    )
     .slice(0, 5);
 
   const filteredPlates = codex.plates.filter((p) => {
@@ -413,136 +500,186 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <svg
+        width="0"
+        height="0"
+        aria-hidden="true"
+        style={{ position: "absolute" }}
+      >
+        <defs>
+          <filter id="ink" x="-10%" width="120%">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency=".38 .56"
+              numOctaves="2"
+              seed="14"
+              result="grain"
+            />
+            <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.2" />
+          </filter>
+        </defs>
+      </svg>
+      {!wardReady && (
+        <div className="ward-loading" role="status">
+          {wardError
+            ? "Ward unavailable · " + wardError
+            : "Developing the ward negative…"}
+        </div>
+      )}
       {/* PERSISTENT 3D WEBGL SANCTUARY */}
-      <div className="canvas-stage" ref={canvasHostRef} aria-label="Interactive 3D Decimal Labyrinth" />
+      <div
+        className="canvas-stage"
+        ref={canvasHostRef}
+        aria-label="Interactive 3D Decimal Labyrinth"
+      />
       <audio ref={audioElRef} preload="metadata" crossOrigin="anonymous" />
 
       {/* FLOATING TOP RAIL (reveals cleanly once visitor enters the labyrinth) */}
       <AnimatePresence>
-        {entered && (
-          <motion.header
-            className="hud-top"
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={SPRING_DRAWER}
-          >
-        <div className="brand-cluster">
-          <button
-            type="button"
-            className="brand-mark"
-            onClick={() => {
-              setSheetOpen(false);
-              engineRef.current?.flyToOverview();
-            }}
-            title="Return to full 3D Labyrinth overview (O)"
-          >
-            <span className={`status-orb ${axsysMode ? "axsys" : ""}`} />
-            <span className="brand-title">0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds</span>
-          </button>
-
-          <div className="collector-pill tabular" title="Demons encountered this session">
-            <Eye size={13} />
-            <span>{String(encounteredCount).padStart(2, "0")} / 50</span>
-          </div>
-        </div>
-
-        <nav className="top-actions" aria-label="Sanctuary controls">
-          <button type="button" className="pill-btn" aria-label="Summon demon" onClick={() => setModal("summon")} title="Summon any demon by name or phrase (/)">
-            <Search size={14} />
-            <span>Summon</span>
-          </button>
-          <button type="button" className={`pill-btn ${showBasins ? "gold-active" : ""}`} aria-label="Toggle 4 Basins" onClick={toggleBasins} title="Color the 10 monoliths by triangular basins of attraction">
-            <Layers size={14} />
-            <span>4 Basins</span>
-          </button>
-          <button type="button" className={`pill-btn ${showHex ? "gold-active" : ""}`} aria-label="Toggle 2n Loop" onClick={toggleHex} title="Ignite the Iron Law of Six (1→2→4→8→7→5)">
-            <Sparkles size={14} />
-            <span>2ⁿ Loop</span>
-          </button>
-          <button type="button" className={`pill-btn ${axsysMode ? "active" : ""}`} aria-label="Toggle Axsys glitch" onClick={toggleAxsys} title="Trigger Axsys diagonal time-lag glitch (or tap X three times)">
-            <Zap size={14} />
-            <span>Axsys</span>
-          </button>
-          <button type="button" className="pill-btn" aria-label="Browse 50 Plates" onClick={() => setModal("gallery")} title="Browse all 50 DDPM specimens (G)">
-            <Grid size={14} />
-            <span>50 Plates</span>
-          </button>
-          <button type="button" className="pill-btn" aria-label="Open ML Lab" onClick={() => setModal("mllab")} title="Inspect DDPM-1000 training logs & AudioLDM clips (L)">
-            <FlaskConical size={14} />
-            <span>ML Lab</span>
-          </button>
-          <button type="button" className="pill-btn icon-only" onClick={() => setModal("guide")} aria-label="How this works">
-            <HelpCircle size={15} />
-          </button>
-          <button type="button" className="pill-btn icon-only" onClick={toggleMute} aria-label={muted ? "Unmute audio" : "Mute audio"}>
-            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-          </button>
-        </nav>
-          </motion.header>
-        )}
-      </AnimatePresence>
-
-      {/* WELCOME CEREMONY (Cartier typography floating over live orbiting 3D world) */}
-      <AnimatePresence>
-        {!entered && (
-          <motion.section
-            className="intro-scrim"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] } }}
-          >
-            <motion.div
-              className="intro-card"
-              initial={{ opacity: 0, y: 18, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={SPRING_DRAWER}
-            >
-              <div className="intro-corrupted">0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds</div>
-              <h1 className="intro-hero-title">Fifty Diffusion Demons in the Decimal Labyrinth</h1>
-              <p className="intro-sub">
-                An interactive 3D sanctuary mapping the 45 canonical CCRU Pandemonium entities and 5 Syzygy Apexes onto
-                fifty 64×64 DDPM specimens, sixteen AudioLDM invocations, Nick Land’s 2025 revisions, and deterministic
-                AQ &amp; Synx numerology.
-              </p>
-              <button type="button" className="intro-cta" onClick={handleEnter}>
-                <span>Enter the Labyrinth</span>
-                <ChevronRight size={16} />
-              </button>
-              <div className="intro-hints">
-                <span><span className="kbd">WASD</span> Fly through 3D space</span>
-                <span><span className="kbd">Click</span> Inspect any demon</span>
-                <span><span className="kbd">/</span> Summon by any name</span>
-                <span><span className="kbd">Space</span> Invoke AI sound</span>
-              </div>
-            </motion.div>
-          </motion.section>
-        )}
-      </AnimatePresence>
-
-      {/* DIEGETIC HOVER TOOLTIP IN 3D SPACE */}
-      {hoverInfo && !modal && entered && (
-        <div
-          className="hover-callout"
-          style={{ left: `${hoverInfo.x}px`, top: `${hoverInfo.y}px` }}
+        <motion.header
+          className="hud-top"
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={SPRING_DRAWER}
         >
-          {hoverInfo.plate ? (
-            <>
-              <div className="hover-name">{hoverInfo.plate.name}</div>
-              <div className="hover-meta">
-                {hoverInfo.plate.plateCode} · {hoverInfo.plate.address} · Click to encounter
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="hover-name">Zone {hoverInfo.zone}</div>
-              <div className="hover-meta">Click monolith to anchor zone</div>
-            </>
-          )}
-        </div>
-      )}
+          <div className="brand-cluster">
+            <button
+              type="button"
+              className="brand-mark"
+              onClick={() => {
+                changeView("overview");
+              }}
+              title="Return to full 3D Labyrinth overview (O)"
+            >
+              <span className={`status-orb ${axsysMode ? "axsys" : ""}`} />
+              <span className="brand-title">
+                0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds
+              </span>
+            </button>
 
-      {/* AXSYS CORRUPTED TICKER */}
+            <div
+              className="collector-pill tabular"
+              title="Demons encountered this session"
+            >
+              <Eye size={13} />
+              <span>{String(encounteredCount).padStart(2, "0")} / 50</span>
+            </div>
+          </div>
+
+          <label className="plate-index">
+            <span>Plate index</span>
+            <select
+              aria-label="Select a specimen from the corner index"
+              value={sheetOpen ? activeIdx : ""}
+              onChange={(e) => selectDemon(Number(e.target.value))}
+            >
+              <option value="" disabled>
+                Choose a plate ↓
+              </option>
+              {codex.plates.map((p) => (
+                <option key={p.index} value={p.index}>
+                  {p.plateCode} / {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <nav className="top-actions" aria-label="Sanctuary controls">
+            <button
+              type="button"
+              className="pill-btn"
+              aria-label="Summon demon"
+              onClick={() => setModal("summon")}
+              title="Summon any demon by name or phrase (/)"
+            >
+              <Search size={14} />
+              <span>Summon</span>
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${showBasins ? "gold-active" : ""}`}
+              aria-label="Toggle 4 Basins"
+              onClick={toggleBasins}
+              title="Color the 10 wells by triangular basins of attraction"
+            >
+              <Layers size={14} />
+              <span>4 Basins</span>
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${showHex ? "gold-active" : ""}`}
+              aria-label="Toggle 2n Loop"
+              onClick={toggleHex}
+              title="Ignite the Iron Law of Six (1→2→4→8→7→5)"
+            >
+              <Sparkles size={14} />
+              <span>2ⁿ Loop</span>
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${axsysMode ? "active" : ""}`}
+              aria-label="Toggle Axsys work light"
+              onClick={toggleAxsys}
+              title="Trigger Axsys work light (or tap X three times)"
+            >
+              <Zap size={14} />
+              <span>Axsys</span>
+            </button>
+            <button
+              type="button"
+              className="pill-btn"
+              aria-label="Browse 50 Plates"
+              onClick={() => setModal("gallery")}
+              title="Browse all 50 DDPM specimens (G)"
+            >
+              <Grid size={14} />
+              <span>50 Plates</span>
+            </button>
+            <button
+              type="button"
+              className="pill-btn"
+              aria-label="Open ML Lab"
+              onClick={() => setModal("mllab")}
+              title="Inspect DDPM-1000 training logs & AudioLDM clips (L)"
+            >
+              <FlaskConical size={14} />
+              <span>ML Lab</span>
+            </button>
+            <button
+              type="button"
+              className="pill-btn icon-only"
+              onClick={() => setModal("guide")}
+              aria-label="How this works"
+            >
+              <HelpCircle size={15} />
+            </button>
+            <button
+              type="button"
+              className="pill-btn icon-only"
+              onClick={toggleMute}
+              aria-label={muted ? "Unmute audio" : "Mute audio"}
+            >
+              {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          </nav>
+        </motion.header>
+      </AnimatePresence>
+
+      {!modal && (
+        <nav className="ward-views" aria-label="Ward viewpoints">
+          <span className="move-hint">Drag to look · WASD to move</span>
+          {[
+            ["overview", "Ward"],
+            ["breach", "Breach"],
+            ["corridor", "Corridor"],
+          ].map(([id, label], i) => (
+            <button key={id} onClick={() => changeView(id)}>
+              <small>{i + 1}</small>
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
       <AnimatePresence>
         {axsysMode && (
           <motion.div
@@ -574,7 +711,7 @@ export default function App() {
 
       {/* RIGHT EDITORIAL INSPECTION SHEET (Cartier calm + effortless progressive tabs) */}
       <AnimatePresence>
-        {entered && sheetOpen && (
+        {sheetOpen && !modal && (
           <motion.aside
             className="inspect-sheet"
             aria-label="Entity dossier"
@@ -585,7 +722,12 @@ export default function App() {
           >
             <div className="sheet-header">
               <div>
-                <h2 className="sheet-entity-name">{plate.name}</h2>
+                <h2 className="sheet-entity-name">
+                  {plate.name}
+                  <span aria-hidden="true" className="impression">
+                    {plate.name}
+                  </span>
+                </h2>
                 <div className="sheet-entity-sub tabular">
                   <span>{plate.plateCode}</span>
                   <span>·</span>
@@ -606,15 +748,15 @@ export default function App() {
             </div>
 
             <div className="sheet-body">
-              <p className="plain-summary">{plainEnglishSummary(plate)}</p>
-
               {/* Xenoglossic Utterance */}
               <div className="xeno-card">
                 <div className="xeno-phrase">{xeno.utterance}</div>
                 <div className="xeno-trans">“{xeno.gloss}”</div>
                 <div className="xeno-meta tabular">
                   <span>Particles: {xeno.particles}</span>
-                  <span>AQ {xeno.aq.total} ({xeno.aq.root})</span>
+                  <span>
+                    AQ {xeno.aq.total} ({xeno.aq.root})
+                  </span>
                   <span>Synx {xeno.synx.total}</span>
                 </div>
               </div>
@@ -637,15 +779,15 @@ export default function App() {
                     <span>{playing ? "Stop" : "Play"}</span>
                   </button>
                 </div>
-                <canvas ref={waveCanvasRef} className="wave-canvas" width={360} height={44} />
+                <TapeTrace src={"./" + sound.file} player={audioElRef} />
                 <p className="wave-prompt">Prompt: “{sound.prompt}”</p>
               </div>
 
               {/* Progressive Disclosure Tabs with Motion layoutId spring indicator */}
               <div className="tab-bar" role="tablist">
                 {[
-                  { id: "canon", label: "Canon 1999" },
-                  { id: "land", label: "Land 2025" },
+                  { id: "canon", label: "1999 CCRU canon" },
+                  { id: "land", label: "Land 2025 audit" },
                   { id: "theory", label: "Theory & Figures" },
                 ].map((t) => (
                   <button
@@ -668,22 +810,46 @@ export default function App() {
                 ))}
               </div>
 
+              {activeTab === "canon" && (
+                <>
+                  <div className="canon-line">
+                    1999 CCRU canon · {plate.classification}
+                  </div>
+                  <div className="audit-stamp">
+                    Land 2025 /{" "}
+                    {plate.land2025Audit.totalMatches &&
+                    plate.land2025Audit.initialMatchesHighZone
+                      ? "PASS"
+                      : "FAILED"}{" "}
+                    · AQ {plate.land2025Audit.actualAQ}{" "}
+                    {plate.land2025Audit.totalMatches ? "=" : "≠"}{" "}
+                    {plate.land2025Audit.targetAQ}
+                  </div>
+                  <p className="plain-summary">{plainEnglishSummary(plate)}</p>
+                </>
+              )}
               {/* Tab Content */}
               {activeTab === "canon" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 12 }}
+                >
                   <div className="detail-list tabular">
                     <div className="detail-item">
                       <span className="detail-k">Classification</span>
                       <span className="detail-v">{plate.classification}</span>
                     </div>
                     <div className="detail-item">
-                      <span className="detail-k">Historical Pitch (not Hz)</span>
+                      <span className="detail-k">
+                        Historical Pitch (not Hz)
+                      </span>
                       <span className="detail-v">{plate.pitchLabel}</span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-k">Triangular Gates</span>
                       <span className="detail-v">
-                        {plate.gates.map((g) => `T(${g.zone})=${g.T}→${g.dest}`).join(" · ")}
+                        {plate.gates
+                          .map((g) => `T(${g.zone})=${g.T}→${g.dest}`)
+                          .join(" · ")}
                       </span>
                     </div>
                     <div className="detail-item">
@@ -693,19 +859,26 @@ export default function App() {
                     <div className="detail-item">
                       <span className="detail-k">Horovitzean Door</span>
                       <span className="detail-v">
-                        {plate.door ? `#${plate.door.number} ${plate.door.name}` : "None listed"}
+                        {plate.door
+                          ? `#${plate.door.number} ${plate.door.name}`
+                          : "None listed"}
                       </span>
                     </div>
                     <div className="detail-item">
                       <span className="detail-k">1999 Decadology Card</span>
                       <span className="detail-v">
-                        {plate.decadology ? `${plate.decadology.card} (${plate.decadology.orientation})` : "Unassigned"}
+                        {plate.decadology
+                          ? `${plate.decadology.card} (${plate.decadology.orientation})`
+                          : "Unassigned"}
                       </span>
                     </div>
                   </div>
                   {plate.aliases?.length > 0 && (
                     <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                      Aliases: <span style={{ color: "var(--ivory)" }}>{plate.aliases.join(" · ")}</span>
+                      Aliases:{" "}
+                      <span style={{ color: "var(--ivory)" }}>
+                        {plate.aliases.join(" · ")}
+                      </span>
                     </div>
                   )}
                   {plate.rites?.length > 0 && (
@@ -717,47 +890,99 @@ export default function App() {
                       ))}
                     </div>
                   )}
-                  <a className="source-link" href={plate.sourceUrl} target="_blank" rel="noopener noreferrer">
-                    CCRU Pandemonium primary matrix ({plate.sourceLocator}) <ArrowUpRight size={12} style={{ verticalAlign: "middle" }} />
+                  <a
+                    className="source-link"
+                    href={plate.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    CCRU Pandemonium primary matrix ({plate.sourceLocator}){" "}
+                    <ArrowUpRight
+                      size={12}
+                      style={{ verticalAlign: "middle" }}
+                    />
                   </a>
                 </div>
               )}
 
               {activeTab === "land" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 12 }}
+                >
                   <div className="audit-banner tabular">
-                    {plate.land2025Audit.totalMatches && plate.land2025Audit.initialMatchesHighZone ? (
-                      <span className="audit-pass">PASSES 2025 STRICT AQ RULE</span>
+                    {plate.land2025Audit.totalMatches &&
+                    plate.land2025Audit.initialMatchesHighZone ? (
+                      <span className="audit-pass">PASS · 2025 STRICT AQ</span>
                     ) : (
-                      <span className="audit-fail">FAILS 2025 STRICT AQ RULE</span>
+                      <span className="audit-fail">
+                        FAILED · 2025 STRICT AQ
+                      </span>
                     )}
                     <div style={{ marginTop: 4, color: "var(--ivory-soft)" }}>
-                      Target decimal pair: <strong>{plate.land2025Audit.targetAQ}</strong> vs. historical name AQ:{" "}
-                      <strong>{plate.land2025Audit.actualAQ}</strong> · Initial <strong>{plate.land2025Audit.initial}</strong>{" "}
-                      reduces to <strong>{plate.land2025Audit.initialRoot}</strong> (eligible for Zone {plate.zones[0]}:{" "}
-                      {plate.land2025Audit.eligibleInitialsForHighZone || "none"}).
+                      Target decimal pair:{" "}
+                      <strong>{plate.land2025Audit.targetAQ}</strong> vs.
+                      historical name AQ:{" "}
+                      <strong>{plate.land2025Audit.actualAQ}</strong> · Initial{" "}
+                      <strong>{plate.land2025Audit.initial}</strong> reduces to{" "}
+                      <strong>{plate.land2025Audit.initialRoot}</strong>{" "}
+                      (eligible for Zone {plate.zones[0]}:{" "}
+                      {plate.land2025Audit.eligibleInitialsForHighZone ||
+                        "none"}
+                      ).
                     </div>
                   </div>
                   <div>
-                    <h3 className="editorial-heading">{plate.land2025Objection.title}</h3>
-                    <p className="editorial-copy">{plate.land2025Objection.summary}</p>
+                    <h3 className="editorial-heading">
+                      {plate.land2025Objection.title}
+                    </h3>
+                    <p className="editorial-copy">
+                      {plate.land2025Objection.summary}
+                    </p>
                   </div>
-                  <a className="source-link" href={plate.land2025Objection.url} target="_blank" rel="noopener noreferrer">
-                    {plate.land2025Objection.source} <ArrowUpRight size={12} style={{ verticalAlign: "middle" }} />
+                  <a
+                    className="source-link"
+                    href={plate.land2025Objection.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {plate.land2025Objection.source}{" "}
+                    <ArrowUpRight
+                      size={12}
+                      style={{ verticalAlign: "middle" }}
+                    />
                   </a>
                 </div>
               )}
 
               {activeTab === "theory" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 14 }}
+                >
                   <div>
-                    <h3 className="editorial-heading">Machine Decision &amp; Entropy Lens</h3>
+                    <h3 className="editorial-heading">
+                      Machine Decision &amp; Entropy Lens
+                    </h3>
                     <p className="editorial-copy">{plate.theoryLens.note}</p>
-                    <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 6 }}>{plate.theoryLens.source}</div>
+                    <div
+                      style={{
+                        fontSize: 11.5,
+                        color: "var(--muted)",
+                        marginTop: 6,
+                      }}
+                    >
+                      {plate.theoryLens.source}
+                    </div>
                   </div>
                   <div>
-                    <div style={{ fontSize: 12, color: "var(--gold)", marginBottom: 8 }}>
-                      Public figures &amp; benchmarks resonating here (click to summon):
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "var(--gold)",
+                        marginBottom: 8,
+                      }}
+                    >
+                      Public figures &amp; benchmarks resonating here (click to
+                      summon):
                     </div>
                     <div className="chip-row">
                       {matchingFigs.map((f) => (
@@ -765,7 +990,10 @@ export default function App() {
                           key={f.name}
                           type="button"
                           className="resonance-pill"
-                          style={{ borderColor: "var(--crimson)", color: "var(--ivory)" }}
+                          style={{
+                            borderColor: "var(--crimson)",
+                            color: "var(--ivory)",
+                          }}
                           onClick={() => executeSummon(f.name)}
                         >
                           {f.name} · AQ {f.aq.total} ★
@@ -791,7 +1019,7 @@ export default function App() {
       </AnimatePresence>
 
       {/* FLOATING BOTTOM DOCK (always effortless slideshow + game navigation) */}
-      {entered && (
+      {!modal && (
         <motion.div
           className="hud-dock"
           initial={{ opacity: 0, y: 24 }}
@@ -817,7 +1045,11 @@ export default function App() {
             }}
             title="Toggle entity dossier & re-center camera"
           >
-            <img className="dock-thumb" src={`./${plate.image}`} alt={plate.name} />
+            <img
+              className="dock-thumb"
+              src={`./${plate.image}`}
+              alt={plate.name}
+            />
             <div>
               <span className="dock-entity-name">{plate.name}</span>
               <span className="dock-entity-meta tabular">
@@ -852,8 +1084,7 @@ export default function App() {
             type="button"
             className="dock-nav-btn"
             onClick={() => {
-              setSheetOpen(false);
-              engineRef.current?.flyToOverview();
+              changeView("overview");
             }}
             aria-label="Overview camera"
             title="Full 3D Labyrinth overview (O)"
@@ -875,6 +1106,9 @@ export default function App() {
           >
             <motion.div
               className="summon-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Summoner"
               initial={{ opacity: 0, scale: 0.95, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 8 }}
@@ -887,59 +1121,105 @@ export default function App() {
                   executeSummon(query);
                 }}
               >
-                <Search size={20} style={{ color: "var(--gold)", flexShrink: 0 }} />
+                <Search
+                  size={20}
+                  style={{ color: "var(--gold)", flexShrink: 0 }}
+                />
                 <input
                   type="text"
-                  autoFocus
+                  aria-label="Summoning phrase"
                   value={query}
                   onChange={(e) => {
                     const val = e.target.value;
                     setQuery(val);
                     const last = val.slice(-1).toUpperCase();
-                    if (AQ_MAP[last] !== undefined) soundRef.current?.playKeyTick(AQ_MAP[last]);
+                    if (AQ_MAP[last] !== undefined)
+                      soundRef.current?.playKeyTick(AQ_MAP[last]);
                   }}
                   placeholder="Type any name, philosopher, or secret phrase..."
                 />
-                <button type="submit" className="dock-play-btn">Summon</button>
+                <button type="submit" className="dock-play-btn">
+                  Summon
+                </button>
               </form>
 
+              <button
+                className="dismiss-summon"
+                aria-label="Close summoner"
+                onClick={() => setModal(null)}
+              >
+                ×
+              </button>
               <div className="summon-body">
                 <div className="cipher-live-strip tabular">
                   <div className="cipher-stat">
                     <span className="detail-k">AQ (A=10..Z=35)</span>
-                    <span className={`cipher-stat-val ${liveCipher.aq.total === 666 ? "crimson" : ""}`}>
+                    <span
+                      className={`cipher-stat-val ${liveCipher.aq.total === 666 ? "crimson" : ""}`}
+                    >
                       {liveCipher.aq.total}
                     </span>
-                    <span className="detail-k">{liveCipher.aq.steps.join(" → ")}</span>
+                    <span className="detail-k">
+                      {liveCipher.aq.steps.join(" → ")}
+                    </span>
+                    {liveCipher.aq.total === 666 && (
+                      <svg
+                        aria-label="AQ 666 pulse"
+                        className="ecg"
+                        viewBox="0 0 100 25"
+                      >
+                        <path
+                          d="M0 15H32L37 12L40 22L45 2L48 18L54 15H100"
+                          fill="none"
+                          stroke="currentColor"
+                        />
+                      </svg>
+                    )}
                   </div>
                   <div className="cipher-stat">
                     <span className="detail-k">Synx (1260 divisors)</span>
-                    <span className="cipher-stat-val">{liveCipher.synx.total}</span>
-                    <span className="detail-k">{liveCipher.synx.steps.join(" → ")}</span>
+                    <span className="cipher-stat-val">
+                      {liveCipher.synx.total}
+                    </span>
+                    <span className="detail-k">
+                      {liveCipher.synx.steps.join(" → ")}
+                    </span>
                   </div>
                   <div className="cipher-stat">
                     <span className="detail-k">Summons Entity (mod 50)</span>
-                    <span className="cipher-stat-val" style={{ fontSize: 17, fontFamily: "var(--serif)", paddingTop: 4 }}>
+                    <span
+                      className="cipher-stat-val"
+                      style={{
+                        fontSize: 17,
+                        fontFamily: "var(--serif)",
+                        paddingTop: 4,
+                      }}
+                    >
                       {codex.plates[liveCipher.targetIdx].name}
                     </span>
                     <span className="detail-k">
-                      Zone {codex.plates[liveCipher.targetIdx].address} · Ordinal {liveCipher.ord.total}
+                      Zone {codex.plates[liveCipher.targetIdx].address} ·
+                      Ordinal {liveCipher.ord.total}
                     </span>
                   </div>
                 </div>
 
                 {liveCipher.withoutThe !== null && (
                   <div style={{ fontSize: 12, color: "var(--gold)" }}>
-                    Land 2025 wording check: without “the”, AQ changes from {liveCipher.aq.total} to {liveCipher.withoutThe}.
+                    Land 2025 wording check: without “the”, AQ changes from{" "}
+                    {liveCipher.aq.total} to {liveCipher.withoutThe}.
                   </div>
                 )}
 
-                <div>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                    One-click summon (public figures, Sam’s Atlas, CCRU benchmarks, or type <code>axsys</code>):
-                  </div>
+                <div className="whispers">
+                  <div className="whisper-title">Qianliyan intercepts</div>
                   <div className="chip-row">
-                    {FEATURED_FIGURES.map((name) => (
+                    {[
+                      ...new Set([
+                        ...FEATURED_FIGURES,
+                        ...codex.figures.map((f) => f.name),
+                      ]),
+                    ].map((name) => (
                       <button
                         key={name}
                         type="button"
@@ -969,6 +1249,15 @@ export default function App() {
           >
             <motion.div
               className="wide-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                modal === "mllab"
+                  ? "ML Lab"
+                  : modal === "gallery"
+                    ? "Contact sheet"
+                    : "Field guide"
+              }
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
@@ -976,7 +1265,14 @@ export default function App() {
             >
               <div className="wide-head">
                 <h2>The Fifty DDPM Specimens</h2>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                  }}
+                >
                   {["All", "Torque", "Warp", "Plex", "Syzygy Apex"].map((f) => (
                     <button
                       key={f}
@@ -987,7 +1283,12 @@ export default function App() {
                       {f}
                     </button>
                   ))}
-                  <button type="button" className="dock-nav-btn" onClick={() => setModal(null)} aria-label="Close">
+                  <button
+                    type="button"
+                    className="dock-nav-btn"
+                    onClick={() => setModal(null)}
+                    aria-label="Close"
+                  >
                     <X size={18} />
                   </button>
                 </div>
@@ -1001,7 +1302,7 @@ export default function App() {
                       className={`gallery-tile ${p.index === activeIdx ? "active" : ""}`}
                       onClick={() => {
                         setModal(null);
-                        setEntered(true);
+
                         selectDemon(p.index, { glide: true, openSheet: true });
                       }}
                     >
@@ -1032,6 +1333,15 @@ export default function App() {
           >
             <motion.div
               className="wide-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                modal === "mllab"
+                  ? "ML Lab"
+                  : modal === "gallery"
+                    ? "Contact sheet"
+                    : "Field guide"
+              }
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: 8 }}
@@ -1039,58 +1349,108 @@ export default function App() {
             >
               <div className="wide-head">
                 <h2>ML Training Lab &amp; Verification</h2>
-                <button type="button" className="dock-nav-btn" onClick={() => setModal(null)} aria-label="Close">
+                <button
+                  type="button"
+                  className="dock-nav-btn"
+                  onClick={() => setModal(null)}
+                  aria-label="Close"
+                >
                   <X size={18} />
                 </button>
               </div>
               <div className="wide-body">
                 <div>
-                  <h3 className="editorial-heading">Curated B+C Training Corpus (338 Volumetric Plates)</h3>
+                  <h3 className="editorial-heading">
+                    Curated B+C Training Corpus (338 Volumetric Plates)
+                  </h3>
                   <p className="editorial-copy" style={{ marginBottom: 12 }}>
-                    110 nocturnal fauna plates (lemurs, tarsiers, mantises, owls, moths, deep-sea), 14 medical
-                    radiographs &amp; MRIs, 114 thermal/IR/CRT portraits across 38 verified thinkers and contemporary
-                    public figures, and 100 optical CRT Numogram &amp; oscilloscope renders.
+                    110 nocturnal fauna plates (lemurs, tarsiers, mantises,
+                    owls, moths, deep-sea), 14 medical radiographs &amp; MRIs,
+                    114 thermal/IR/CRT portraits across 38 verified thinkers and
+                    contemporary public figures, and 100 optical CRT Numogram
+                    &amp; oscilloscope renders.
                   </p>
-                  <img className="ml-img" src="./process/corpus_contact_sheet.jpg" alt="Curated training corpus contact sheet" />
+                  <img
+                    className="ml-img"
+                    src="./process/corpus_contact_sheet.jpg"
+                    alt="Curated training corpus contact sheet"
+                  />
                 </div>
 
                 <div>
-                  <h3 className="editorial-heading">Unconditional 64×64 DDPM Training Curve (M3 Max MPS)</h3>
-                  <p className="editorial-copy tabular" style={{ marginBottom: 12 }}>
-                    26.62M-parameter UNet2DModel trained from scratch for {stats?.train_steps || 3500} steps (~
-                    {stats?.approx_epochs || 350} epochs), dropping MSE loss from {stats?.initial_loss_avg50 || 0.8116} to{" "}
+                  <h3 className="editorial-heading">
+                    Unconditional 64×64 DDPM Training Curve (M3 Max MPS)
+                  </h3>
+                  <p
+                    className="editorial-copy tabular"
+                    style={{ marginBottom: 12 }}
+                  >
+                    26.62M-parameter UNet2DModel trained from scratch for{" "}
+                    {stats?.train_steps || 3500} steps (~
+                    {stats?.approx_epochs || 350} epochs), dropping MSE loss
+                    from {stats?.initial_loss_avg50 || 0.8116} to{" "}
                     {stats?.final_loss_avg100 || 0.0181}.
                   </p>
-                  <img className="ml-img" src="./process/loss_curve.png" alt="DDPM training loss curve" />
+                  <img
+                    className="ml-img"
+                    src="./process/loss_curve.png"
+                    alt="DDPM training loss curve"
+                  />
                 </div>
 
                 <div>
-                  <h3 className="editorial-heading">Sampler Discovery: DDIM-100 vs. Exact DDPM-1000</h3>
+                  <h3 className="editorial-heading">
+                    Sampler Discovery: DDIM-100 vs. Exact DDPM-1000
+                  </h3>
                   <p className="editorial-copy" style={{ marginBottom: 12 }}>
-                    Leading-timestep DDIM-100 (top) left residual dark-mean color drift; exact 1,000-step ancestral DDPM
-                    sampling (bottom) recovered deep obsidian voids, phantom profiles, and luminous CRT loops.
+                    Leading-timestep DDIM-100 (top) left residual dark-mean
+                    color drift; exact 1,000-step ancestral DDPM sampling
+                    (bottom) recovered deep obsidian voids, phantom profiles,
+                    and luminous CRT loops.
                   </p>
-                  <img className="ml-img" src="./process/sampler_comparison.png" alt="Sampler comparison" />
+                  <img
+                    className="ml-img"
+                    src="./process/sampler_comparison.png"
+                    alt="Sampler comparison"
+                  />
                 </div>
 
                 <div>
-                  <h3 className="editorial-heading">Section 10 Nearest-Neighbor Memorization Check</h3>
-                  <p className="editorial-copy tabular" style={{ marginBottom: 12 }}>
-                    Top row: generated DDPM-1000 entities. Bottom row: closest training image by pixel L2 distance (mean{" "}
-                    {stats?.nearest_neighbor_l2_mean || 33.77}, min {stats?.nearest_neighbor_l2_min || 26.26}), confirming
+                  <h3 className="editorial-heading">
+                    Section 10 Nearest-Neighbor Memorization Check
+                  </h3>
+                  <p
+                    className="editorial-copy tabular"
+                    style={{ marginBottom: 12 }}
+                  >
+                    Top row: generated DDPM-1000 entities. Bottom row: closest
+                    training image by pixel L2 distance (mean{" "}
+                    {stats?.nearest_neighbor_l2_mean || 33.77}, min{" "}
+                    {stats?.nearest_neighbor_l2_min || 26.26}), confirming
                     genuine latent-space collision rather than copying.
                   </p>
-                  <img className="ml-img" src="./process/memorization_check.png" alt="Nearest neighbor memorization check" />
+                  <img
+                    className="ml-img"
+                    src="./process/memorization_check.png"
+                    alt="Nearest neighbor memorization check"
+                  />
                 </div>
 
                 <div>
-                  <h3 className="editorial-heading">All Eight Nick Land 2025 Revisions &amp; Objections</h3>
+                  <h3 className="editorial-heading">
+                    All Eight Nick Land 2025 Revisions &amp; Objections
+                  </h3>
                   <div className="guide-grid" style={{ marginTop: 10 }}>
                     {codex.objections.map((o) => (
                       <div key={o.id} className="guide-item">
                         <h3>{o.title}</h3>
                         <p style={{ marginBottom: 8 }}>{o.summary}</p>
-                        <a className="source-link" href={o.url} target="_blank" rel="noopener noreferrer">
+                        <a
+                          className="source-link"
+                          href={o.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
                           {o.source}
                         </a>
                       </div>
@@ -1115,6 +1475,15 @@ export default function App() {
           >
             <motion.div
               className="wide-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                modal === "mllab"
+                  ? "ML Lab"
+                  : modal === "gallery"
+                    ? "Contact sheet"
+                    : "Field guide"
+              }
               style={{ maxWidth: 880 }}
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1123,7 +1492,12 @@ export default function App() {
             >
               <div className="wide-head">
                 <h2>Field Guide to the Decimal Labyrinth</h2>
-                <button type="button" className="dock-nav-btn" onClick={() => setModal(null)} aria-label="Close">
+                <button
+                  type="button"
+                  className="dock-nav-btn"
+                  onClick={() => setModal(null)}
+                  aria-label="Close"
+                >
                   <X size={18} />
                 </button>
               </div>
@@ -1138,10 +1512,12 @@ export default function App() {
                   <div className="guide-item">
                     <h3>Hidden Secrets to Trigger</h3>
                     <p>
-                      Type <strong>the Cybernetic Culture Research Unit</strong> (AQ 666),{" "}
-                      <strong>the ghost lemurs of madagascar</strong> (Synx 1890), <strong>John Cena</strong>,{" "}
-                      <strong>Gordon Ramsay</strong>, or <strong>axsys</strong> in the Summoner (or tap{" "}
-                      <span className="kbd">X</span> three times). Visit both Zone 5 and Zone 4 to unlock the{" "}
+                      Type <strong>the Cybernetic Culture Research Unit</strong>{" "}
+                      (AQ 666), <strong>the ghost lemurs of madagascar</strong>{" "}
+                      (Synx 1890), <strong>John Cena</strong>,{" "}
+                      <strong>Gordon Ramsay</strong>, or <strong>axsys</strong>{" "}
+                      in the Summoner (or tap <span className="kbd">X</span>{" "}
+                      three times). Visit both Zone 5 and Zone 4 to unlock the{" "}
                       <strong>Katak Convergence</strong> beam.
                     </p>
                   </div>

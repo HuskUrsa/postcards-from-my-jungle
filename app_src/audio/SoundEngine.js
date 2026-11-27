@@ -33,6 +33,13 @@ export class SoundEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
+      this.hum = this.ctx.createGain();
+      this.hum.gain.value = this.muted ? 0 : .017;
+      this.hum.connect(this.ctx.destination);
+      for(const hz of [47,94.3,119.7]){
+        const osc=this.ctx.createOscillator();
+        osc.frequency.value=hz;osc.connect(this.hum);osc.start();
+      }
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 256;
       this.analyser.smoothingTimeConstant = 0.82;
@@ -103,6 +110,7 @@ export class SoundEngine {
 
   setMuted(flag) {
     this.muted = Boolean(flag);
+    if(this.hum)this.hum.gain.setTargetAtTime(flag?0:.017,this.ctx.currentTime,.025);
     if (this.audioEl) this.audioEl.muted = this.muted;
   }
 

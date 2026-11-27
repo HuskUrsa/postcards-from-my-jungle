@@ -138,12 +138,14 @@ export function plainEnglishSummary(plate) {
 
 // Hidden Easter Eggs & Public-Figure Qianliyan Intercepts
 export function detectEasterEgg(raw, aqTotal, synxTotal) {
-  const norm = (raw || "").trim().toLowerCase();
+  const input = (raw || "").trim().toLowerCase();
+  const aliases = { nietzsche: "friedrich nietzsche", bataille: "georges bataille" };
+  const norm = Object.hasOwn(aliases, input) ? aliases[input] : input;
   if (norm === "axsys" || norm === "axsys-crash" || norm === "axsys crash") {
     return {
       type: "axsys",
       badge: "AXSYS TIME-LAG BREACH",
-      line: "Pure delay collapses into the black-hole of artificial self. Diagonal time-drift engaged.",
+      line: "Pure delay collapses into the black-hole of artificial self. The work bulb gutters.",
       triggerAxsys: true,
     };
   }
@@ -171,7 +173,7 @@ export function detectEasterEgg(raw, aqTotal, synxTotal) {
       triggerPulse: "gold",
     };
   }
-  if (aqTotal === 333 || synxTotal === 333) {
+  if (norm !== "nick land" && (aqTotal === 333 || synxTotal === 333)) {
     return {
       type: "choronzon333",
       badge: "333 RESONANCE LOCK",
@@ -198,7 +200,7 @@ export function detectEasterEgg(raw, aqTotal, synxTotal) {
     "gabriel": "INSTRUCTOR DETECTED: PRESS [L] FOR FULL DDPM-1000 & MEMORIZATION AUDIT.",
   };
 
-  if (cameos[norm]) {
+  if (Object.hasOwn(cameos, norm)) {
     return {
       type: "cameo",
       badge: "QIANLIYAN INTERCEPT",
@@ -222,7 +224,7 @@ export const CORRUPTED_TICKER = [
 export const PLAIN_GLOSSARY = [
   {
     term: "What is this place?",
-    text: "A 3D map of the CCRU Decimal Numogram (digits 0 to 9). Every hovering monolith is one of 50 creatures hallucinated from scratch by a tiny 64x64 diffusion model trained on nocturnal animals, medical scans, public-figure portraits, and optical diagrams.",
+    text: "A 3D map of the CCRU Decimal Numogram (digits 0 to 9). Each tethered cloud holds one of 50 creatures sampled from a 64×64 diffusion model trained on nocturnal animals, medical scans, public-figure portraits, and optical diagrams.",
   },
   {
     term: "Syzygy (Nine-Sum Twins)",
@@ -238,6 +240,6 @@ export const PLAIN_GLOSSARY = [
   },
   {
     term: "How to play / explore",
-    text: "Drag to orbit, scroll to zoom, or fly like a game with W A S D (+ Q/E for height). Click any hovering demon to glide face-to-face and play its AI-diffused sound, or press / to summon a demon with any name.",
+    text: "Drag to look. Walk with WASD and change height with Q/E. Choose Ward, Breach or Corridor to move between rooms. Click a creature to read its plate, press Space to play its sound, or type a name with /.",
   },
 ];

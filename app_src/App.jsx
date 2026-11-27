@@ -1159,8 +1159,8 @@ export default function App() {
           </section>
         </div>
       )}
-      {toast && (
-        <div role="status" className="intercept-toast">
+      {toast && (!surface || surface === "sheet") && (
+        <div role="status" className={"intercept-toast" + (!surface ? " field-message" : "")}>
           <span className="intercept-badge">{toast.badge}</span>
           {toast.line}
         </div>

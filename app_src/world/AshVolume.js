@@ -131,6 +131,7 @@ export function ashMaterial(index, center, radius, common) {
           mass-=.10*sqrt(lum);
           float shell=exp(-6.*abs(mass))*(1.-smoothstep(.72,1.06,rad));
           float flesh=(1.-smoothstep(-.065,.095,mass));
+          if(layer!=14.) { flesh=0.; shell=0.; }
           float gauze=exp(-13.*abs(rad-.86-.15*(n-.5)))*
                       (.24+.76*detail)*(1.-smoothstep(.88,1.13,rad));
           float filament=pow(max(0.,1.-abs(.69*n+.31*detail-.54)*12.),3.)*

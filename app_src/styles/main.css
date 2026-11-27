@@ -615,6 +615,10 @@ input::placeholder {
   border-left: 2px solid var(--copper);
   pointer-events: none;
 }
+.intercept-toast.field-message {
+  top: calc(clamp(14px, 2.6vw, 38px) + 52px);
+  bottom: auto;
+}
 .intercept-badge {
   display: block;
   font: 11px var(--mono);

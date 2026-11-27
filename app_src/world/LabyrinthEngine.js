@@ -54,15 +54,15 @@ const inspectionSpots = [
   [-0.52, -12.58],
   [2.84, 0.86],
   [-3.4, 1.1],
-  [2.36, 2.78],
+  [2.84, 2.06],
   [-3.4, 5.42],
   [3.8, 5.18],
   [-2.44, 2.06],
   [0.92, -10.42],
   [-3.16, 4.22],
-  [2.6, 1.82],
+  [2.6, 1.1],
   [1.16, -0.82],
-  [2.12, 2.78],
+  [2.36, 2.78],
   [-4.6, 3.26],
   [4.52, 7.58],
   [-0.76, -8.26],
@@ -327,7 +327,7 @@ export class LabyrinthEngine {
       // Two plates graze the crypt wall. Draw them just inside the ward
       // along their established approach, so their tissue clears the stone.
       if (i === 33 || i === 43) {
-        const [x, z] = inspectionSpots[i];
+        const [x, z] = i === 43 ? [2.12, 2.78] : [2.84, 0.86];
         pos.lerp(V(x, EYE_HEIGHT, z), 0.45);
       }
       if (i === 41) pos.set(2.7, 1.32, 0.58);
@@ -651,11 +651,16 @@ export class LabyrinthEngine {
     const eye = start.clone();
     this.rig.collision.move(eye, direction.x * travel, direction.z * travel);
     this.ray.set(eye, obj.position.clone().sub(eye).normalize());
-    const position = this.seesSpecimen(eye, i)
-      ? eye
-      : this.seesSpecimen(start, i)
-        ? start
-        : anchor;
+    const closeEnough =
+      this.camera.aspect < 0.85 ||
+      eye.distanceTo(obj.position) <=
+      Math.max(0.83, 1.32 * anchor.distanceTo(obj.position));
+    const position =
+      closeEnough && this.seesSpecimen(eye, i)
+        ? eye
+        : closeEnough && this.seesSpecimen(start, i)
+          ? start
+          : anchor;
     this.rig.place(position.x, position.z, obj.position);
     this.rig.mode = "focus";
     this.frameInspection();

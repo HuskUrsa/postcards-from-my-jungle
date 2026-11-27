@@ -137,6 +137,15 @@ try {
   await p.keyboard.press("3");
   await ready(p);
   await capture(p,"corridor");
+  assert.ok(await p.evaluate(() => {
+    const message = document.querySelector(".intercept-toast");
+    if (!message) return true;
+    const a = message.getBoundingClientRect();
+    return [...document.querySelectorAll(".lamp-hints,.field-counter,.kit-trigger")].every(node => {
+      const b = node.getBoundingClientRect();
+      return a.bottom <= b.top || b.bottom <= a.top || a.right <= b.left || b.right <= a.left;
+    });
+  }), "A field transmission must clear the lamp instructions, counter and kit");
   await p.keyboard.press("Tab");
   await p.getByRole("button",{name:"Mute audio",exact:true}).click();
   assert.ok(await p.locator("audio").evaluate(el=>el.muted));
@@ -184,8 +193,38 @@ try {
   await embedded.keyboard.press("Escape");
   await embedded.getByRole("heading",{name:"Field kit",exact:true}).waitFor();
   await embedded.close();
+  const fallback = await browser.newPage({
+    viewport:{width:375,height:812}, hasTouch:true, isMobile:true, reducedMotion:"reduce",
+  });
+  fallback.on("pageerror", err => errors.push(err.message));
+  await fallback.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+      return type.includes("webgl") ? null : getContext.call(this, type, ...args);
+    };
+  });
+  await fallback.goto(base);
+  const byName = name => fallback.getByRole("button",{name,exact:true});
+  await byName("Open the register").click();
+  const search = fallback.getByRole("searchbox");
+  assert.equal(await fallback.locator(".gallery-tile").count(),50);
+  await search.fill("Katak");
+  await byName("View exposures").click();
+  await fallback.getByRole("heading",{name:"Eaka",exact:true}).waitFor();
+  await byName("Next exposure").click();
+  await byName("Previous exposure").click();
+  await byName("Play tape").click();
+  await fallback.waitForFunction(() => document.querySelector("audio").currentTime > .08);
+  await byName("Stop tape").click();
+  await byName("Read the exposure notes").click();
+  await fallback.getByRole("heading",{name:/The Moon/}).waitFor();
+  assert.equal(await fallback.evaluate(() => document.documentElement.scrollWidth),375);
+  await byName("Close source record").click();
+  await byName("Lower exposure").click();
+  assert.equal(await search.inputValue(),"Katak");
+  await fallback.close();
   assert.deepEqual(errors,[]);
-  console.log("Passed pointer-lock, fallback mouse look and touch entry. Verified 50 plates, 16 tapes, 16 utterances, original-photo slideshow, 50 inscriptions, alias lookup, diagram lock, eight timestamped revisions, eight reading slips, 54 figures and four training runs.");
+  console.log("Passed pointer-lock, fallback mouse look and touch entry. Verified 50 plates, 16 tapes, 16 utterances, original-photo slideshow, 50 inscriptions, alias lookup, diagram lock, eight timestamped revisions, eight reading slips, 54 figures, four training runs and the no-WebGL, reduced-motion register.");
 } finally {
   await browser.close();
 }

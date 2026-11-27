@@ -3,6 +3,9 @@
 dataset_raw/
 dataset_curated/
 checkpoints/
+node_modules/
+dist/
+.impeccable/
 __pycache__/
 *.pyc
 .DS_Store

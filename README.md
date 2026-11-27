@@ -2,20 +2,20 @@
 
 **CART 498: Generative Artificial Intelligence (Fall 2026) · Assignment 5 · Sam Hoyek**
 
-This project reframes the fictional GenAI jungle as a canonical CCRU Decimal Numogram bestiary: 45 Pandemonium zone-pair entities (`Mesh-00` to `Mesh-44`) plus 5 Syzygy Apexes (`9::0`, `8::1`, `7::2`, `6::3`, `5::4`) for 50 generated plates. Each folio separates historical 1999 CCRU canon from Nick Land's eight 2025 revisions and connects generative summoning to *Machine Decision Is Not Final* (2025) and *How to Summon AI Demons with LLMs* (2025).
+This project reframes the fictional GenAI jungle as an interactive 3D Three.js and custom GLSL Decimal Labyrinth housing 50 diffusion entities: the 45 canonical CCRU Pandemonium zone-pair demons (`Mesh-00` to `Mesh-44`) plus 5 Syzygy Apexes (`9::0`, `8::1`, `7::2`, `6::3`, `5::4`). Each entity separates historical 1999 CCRU canon from Nick Land's eight 2025 revisions and links latent-space summoning to *Machine Decision Is Not Final* (2025) and *How to Summon AI Demons with LLMs* (2025).
 
 ## Training Strategy and Generation
 
-For images (`image-generation.ipynb`), I curated a 338-image corpus in dark-void volumetric optics: 110 nocturnal fauna plates (lemurs, tarsiers, mantises, owls, moths, deep-sea specimens), 14 radiographs and MRIs, 114 thermal/infrared/CRT portraits across 38 historical thinkers and contemporary public figures, and 100 optical CRT Numogram and oscilloscope renders. I trained a 26.62M-parameter unconditional `UNet2DModel` DDPM from scratch at 64x64 on Apple M3 Max MPS (`bfloat16`, `squaredcos_cap_v2`, cosine LR warmup, `EMAModel` warmup `decay=0.995`) for 3,500 steps (~350 epochs), dropping MSE loss from `0.8116` to `0.0181`. Exact 1,000-step ancestral DDPM sampling eliminated leading-timestep DDIM color drift; I sampled 96 candidates and selected the 50 highest-convergence plates into `images/`. Nearest-neighbor L2 checks confirmed latent fusion rather than copying.
+For images (`image-generation.ipynb`), I curated 338 depth-graded plates: 110 nocturnal fauna (lemurs, tarsiers, mantises, owls, moths, deep-sea specimens), 14 radiographs and MRIs, 114 thermal/infrared/CRT portraits across 38 historical thinkers and contemporary public figures, and 100 optical CRT Numogram and oscilloscope diagrams. A 26.62M-parameter unconditional `UNet2DModel` DDPM trained from scratch at 64x64 on Apple M3 Max MPS (`bfloat16`, `squaredcos_cap_v2`, cosine warmup, EMA warmup `decay=0.995`) for 3,500 steps (~350 epochs), reducing MSE loss from `0.8116` to `0.0181`. Exact 1,000-step ancestral DDPM sampling eliminated leading-timestep DDIM color drift; 50 converged plates were selected from 96 candidates. Nearest-neighbor L2 checks (`mean 33.77`) confirmed latent fusion rather than copying.
 
-For audio (`sound-generation.ipynb`), pre-trained `cvssp/audioldm-s-full-v2` generated 16 varied-duration `.wav` files (`2.8s` to `11.6s`) ordered from quiet room tones to sub-bass collapse. For language (`prompts/language_prompt.md`), a structured transformer prompt constructed 16 xenoglossic phrases strictly from CCRU's ten Zone phonetic particles (`eiaoung, gl, dt, zx, skr, ktt, tch, pb, mnm, tn`). Deterministic JavaScript calculates all AQ, Synx, and Ordinal sums so the LLM never hallucinates arithmetic.
+For audio (`sound-generation.ipynb`), pre-trained `cvssp/audioldm-s-full-v2` generated 16 varied-duration `.wav` files (`2.8s` to `11.6s`) driving live WebGL shader distortion. For language (`prompts/language_prompt.md`), a structured prompt built 16 xenoglossic phrases strictly from CCRU's ten Zone particles (`eiaoung, gl, dt, zx, skr, ktt, tch, pb, mnm, tn`). Deterministic JavaScript computes all AQ, Synx, and Ordinal sums.
 
 ## Quality Improvements
 
-Image clarity would improve at 128x128 with 1,000+ plates, zero terminal SNR (`v_prediction`) to remove dark-mean washout, and Numogram-region conditioning. Audio would improve using 44.1 kHz stereo `Stable Audio Open 1.0`.
+Image detail would improve at 128x128 with 1,000+ plates, zero terminal SNR (`v_prediction`), and region conditioning. Audio would improve using 44.1 kHz stereo `Stable Audio Open 1.0`.
 
 ## AI Tools Used
 
-- **Google Antigravity / Gemini agent in T3 Code (paid):** Dataset/training scripts, structured xenoglossia, notebooks, and website code.
+- **Google Antigravity / Gemini agent in T3 Code (paid):** Dataset/training code, structured xenoglossia, notebooks, Three.js/GLSL 3D world, and Motion UI.
 - **AudioLDM (`cvssp/audioldm-s-full-v2`, free):** 16 audio clips.
 - **Custom DDPM (`diffusers`, free):** Trained locally from scratch.

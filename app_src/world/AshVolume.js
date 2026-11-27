@@ -76,9 +76,15 @@ export function ashMaterial(index, center, radius, common) {
         return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
                    mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+1.),f.x),f.y),f.z);
       }
+      // Smooth joins let separate anatomical masses share a translucent skin.
+      float joinMass(float a,float b,float k){
+        float h=clamp(.5+.5*(b-a)/k,0.,1.);
+        return mix(b,a,h)-k*h*(1.-h);
+      }
+      float lobe(vec3 p,vec3 origin,vec3 axes){return length((p-origin)/axes)-1.;}
       void main(){
         vec3 rd=normalize(world-cameraPosition),ro=(cameraPosition-center)/radius;
-        float b=dot(rd,ro), h=b*b-dot(ro,ro)+1.3924;
+        float b=dot(rd,ro),h=b*b-dot(ro,ro)+1.3924;
         if(h<=0.)discard;
         float nearT=max(0.,-b-sqrt(h)),farT=-b+sqrt(h);
         float dep=texture(sceneDepth,gl_FragCoord.xy/viewport).r;
@@ -86,41 +92,63 @@ export function ashMaterial(index, center, radius, common) {
         farT=min(farT,eyeZ/(-((viewMatrix*vec4(rd,0.)).z)*radius));
         if(farT<=nearT)discard;
         vec3 across=vec3(face.z,0.,-face.x);
-        float incidence=dot(rd,face);
-        float filmT=abs(incidence)>.001 ? -dot(ro,face)/incidence : -1.;
-        vec3 filmPoint=ro+rd*filmT;
-        vec2 filmXY=vec2(dot(filmPoint,across),filmPoint.y);
-        float filmAlpha=(1.-smoothstep(.72,1.015,length(filmXY)))*
-                        smoothstep(.02,.20,abs(incidence))*mix(.90,.99,attention);
-        vec3 filmInk=texture(plates,vec3(clamp(.5+.49*filmXY,.008,.992),layer)).rgb;
+        vec3 lamp=normalize(vec3(-.58,.80,.39));
+        float seed=fract(layer*.381966),slant=(seed-.5)*.30;
+        float jawWidth=.23+.18*fract(layer*.71411);
         float ds=(farT-nearT)/float(steps);
         vec4 accum=vec4(0.);
-        for(int i=0;i<40;i++){
-          if(i>=steps || accum.a>.997)break;
-          float entry=nearT+float(i)*ds;
-          vec3 p=ro+rd*(entry+.5*ds);float r=length(p);
-          vec3 q=p*4.1+vec3(layer*.71,time*.045,layer*.23);
-          float cloud=.68*noise3(q)+.32*noise3(q*2.17);
-          float depth=dot(p,face);
-          vec2 xy=vec2(dot(p,across),p.y);
-          vec2 uv=.5+(xy+vec2(.08*depth*depth,.055*depth)+.05*(cloud-.5))*.49;
-          vec3 ink=texture(plates,vec3(clamp(uv,.008,.992),layer)).rgb;
-          float core=exp(-16.*pow(depth-.13*sin(p.y*4.),2.));
-          float edge=1.-smoothstep(.61,1.165,r);
-          float curl=cloud+.20*noise3(q*4.08);
-          float thread=pow(max(0.,1.-abs(curl-.59)*12.),4.);
-          float shell=smoothstep(.4,.88,r)*pow(max(0.,1.-abs(r-.82-.27*(curl-.6))*12.),2.);
-          float rim=attention*(1.-smoothstep(.025,.14,abs(r-.97+.12*(cloud-.5))));
-          float density=(.44*core+.82*thread+.51*shell+.52*rim)*edge*densityMod*presence;
-          float a=1.-exp(-density*ds);
-          vec3 ash=ink*.57*core+vec3(.18,.14,.13)*(thread+.44*shell)*(.38+curl);
-          ash+=attention*vec3(1.36,.68,.34)*(.6*shell+.15*thread)+rim*vec3(1.28,.55,.21);
-          accum+=vec4(ash*a,a)*(1.-accum.a);
-          if(filmT>=entry && filmT<entry+ds){
-            float opacity=filmAlpha*mix(.76,1.,presence);
-            vec3 printColor=filmInk*mix(1.05,1.32,attention);
-            accum+=vec4(printColor*opacity,opacity)*(1.-accum.a);
-          }
+        for(int i=0;i<48;i++){
+          if(i>=steps || accum.a>.992)break;
+          vec3 w=ro+rd*(nearT+(float(i)+.5)*ds);
+          float rad=length(w);
+          if(rad>1.13)continue;
+          vec3 p=vec3(dot(w,across),w.y,dot(w,face));
+          p.x+=slant*p.y;
+          vec3 q=p*3.8+vec3(layer*.71,0.,layer*.23);
+          float n=noise3(q),detail=noise3(q*2.67);
+          vec3 warped=p+.085*vec3(detail-.5,n-.5,detail-n);
+          // The entire cranium, muzzle and occiput occupy the volume. An off-axis
+          // cavity travels into the near cheek and breaks through at the temple.
+          float skull=lobe(warped,vec3(.01,.07,-.05),vec3(.67+.09*seed,.75,.67));
+          vec3 jaw=warped-vec3(-.10,-.17,.43);
+          jaw.y+=jaw.z*(.24+.2*seed);
+          float muzzle=length(jaw/vec3(jawWidth,.28,.53)) - 1.;
+          float spine=warped.z*.54+warped.x*.28;
+          float crest=lobe(warped,vec3(-.04,.40,-.2),
+                           vec3(.24+.09*n,.51,.56));
+          float mass=joinMass(joinMass(skull,muzzle,.32),crest,.28);
+          vec3 temple=vec3(abs(warped.x+.05),warped.y,warped.z);
+          float socket=lobe(temple,vec3(.346,.14,.46),vec3(.17,.19,.31));
+          mass=max(mass,-socket*.56);
+          float folds=sin((p.y+spine)*30.+3.5*n)*.5+.5;
+          mass+=.065*(detail-.5)+.065*folds*(1.-smoothstep(-.4,.18,p.z));
+          // The dye follows a curved section through the negative. Dark dye
+          // stains the body; it does not turn the dark parts into holes.
+          vec2 uv=mix(p.xy,vec2(p.x+.36*p.z,p.y+.13*p.z),smoothstep(.44,.78,abs(p.x)));
+          uv+=vec2(.115*p.z*p.z,.064*p.z)+(.055*(n-.5));
+          vec3 ink=texture(plates,vec3(clamp(.5+.53*uv,.008,.992),layer)).rgb;
+          float lum=dot(ink,vec3(.299,.587,.114));
+          mass-=.10*sqrt(lum);
+          float shell=exp(-6.*abs(mass))*(1.-smoothstep(.72,1.06,rad));
+          float flesh=(1.-smoothstep(-.065,.095,mass));
+          float gauze=exp(-13.*abs(rad-.86-.15*(n-.5)))*
+                      (.24+.76*detail)*(1.-smoothstep(.88,1.13,rad));
+          float filament=pow(max(0.,1.-abs(.69*n+.31*detail-.54)*12.),3.)*
+                         smoothstep(.40,.79,rad)*(1.-smoothstep(.86,1.13,rad));
+          float frontVeil=1.-.48*smoothstep(.30,.82,p.z)*smoothstep(.10,.54,n);
+          float plume=(.23*gauze+.98*filament)*frontVeil;
+          float density=(flesh*.12 + shell*.19 + plume)*densityMod*presence;
+          float opacity=1.-exp(-density*ds);
+          vec3 localNormal=normalize(vec3(p.x*1.24,p.y,p.z*.92)+.16*vec3(detail-.5,n-.5,detail-n));
+          vec3 normal=across*localNormal.x+vec3(0.,localNormal.y,0.)+face*localNormal.z;
+          float light=.26+.88*max(0.,dot(normal,lamp))+.14*max(0.,dot(normal,-rd));
+          float rim=pow(1.-abs(dot(normal,-rd)),2.);
+          vec3 tissue=(pow(ink,vec3(.74))*1.16+vec3(.048,.028,.025))*light;
+          tissue+=vec3(.085,.036,.029)*folds*shell + vec3(.08,.054,.045)*rim;
+          vec3 lint=vec3(.20,.15,.132)*(.55+n)+.12*sqrt(ink);
+          vec3 color=mix(tissue,lint,plume/(plume+flesh*.12+shell*.19+1e-4));
+          color+=attention*vec3(.88,.38,.15)*rim*(.2*shell+.65*plume);
+          accum+=vec4(color*opacity,opacity)*(1.-accum.a);
         }
         radiance=accum;
       }`,

@@ -5,19 +5,21 @@ This file accompanies `README.md` for CART 498 (Generative Artificial Intelligen
 ## 1. Primary Texts and Canonical Data
 - **CCRU (1999).** *Decimal Numogram*, *Pandemonium*, *The Zones* (`Zone0` to `Zone9`), *Axsys-Crash*, and *Between and Beneath the Net* (`mesh.htm`). Archival mirrors: `ccru.net` / `ccru-ii.neocities.org`. Entity catalogue metadata and canonical diagram geometry adapted from Sam Hoyek's local `numogram-instrument` reference records.
 - **Nick Land (2025).** Two long-form interviews on *The Dangerous Maybe* (`URWFdmLRt0U` and `rTTiYO2IQqg`), documenting eight revisions and objections kept explicitly separate from the 1999 CCRU canon.
-- **Benjamin H. Bratton, Anna Greenspan, Amy Ireland, and Bogna Konior, eds. (2025).** *Machine Decision Is Not Final: China and the History and Future of AI* (Urbanomic / MIT Press), specifically essays by Iris Long (p. 196), Gabriele de Seta (p. 153), Bogna Konior (p. 335), and Reza Negarestani (p. 294).
+- **Benjamin H. Bratton, Anna Greenspan, Amy Ireland, and Bogna Konior, eds. (2025).** *Machine Decision Is Not Final: China and the History and Future of Artificial Intelligence* ([Urbanomic](https://www.urbanomic.com/edition/machine-decision-is-not-final/)), with PDF page locators for Iris Long (p. 196), Gabriele de Seta (p. 153), Bogna Konior (p. 335), and Reza Negarestani (p. 294).
 - **Jordan McKinney (2025).** *How to Summon AI Demons with LLMs...* (YouTube `kCAcQt5-rL8`).
-- **Gruppo di Nun (2021).** *Revolutionary Demonology*, and Sam Hoyek's Outsideness / *Fear of the Outside* / *Filled to the Brim* notes.
+- **Gruppo di Nun (2021, English edition 2022).** [*Revolutionary Demonology*](https://www.urbanomic.com/book/rev-dem/), and Sam Hoyek's Outsideness / *Fear of the Outside* / *Filled to the Brim* notes.
 - **Luís Gonçalves (2023 onward).** Modern Synx cipher (36 divisors of 1260), credited and kept strictly separate from Alphanumeric Qabbala (AQ) and English Ordinal.
 
 ## 2. Generative Models
 - **Image Diffusion (trained from scratch):** Unconditional `UNet2DModel` (`diffusers`, 26.62M parameters, `DDPMScheduler` with `squaredcos_cap_v2`, `EMAModel` with warmup), adapted from the CART 498 course notebook and trained locally on Apple Silicon M3 Max MPS.
-- **Audio Diffusion (pre-trained):** `cvssp/audioldm-s-full-v2` (`diffusers.AudioLDMPipeline`, MIT/CC-BY-NC research checkpoint) generating 16 varied-duration clips (`2.8s` to `11.6s`).
+- **Audio Diffusion (pre-trained):** `cvssp/audioldm-s-full-v2` (`diffusers.AudioLDMPipeline`, [CC BY-NC-SA 4.0 checkpoint](https://huggingface.co/cvssp/audioldm-s-full-v2)) generating 16 varied-duration clips (`2.8s` to `11.6s`).
 - **Language Generation (structured prompt):** Pre-trained transformer prompted with the ten canonical CCRU Zone phonetic particles (`prompts/language_prompt.md`); all AQ/Synx sums verified deterministically in Python/JavaScript.
 
+The cassette transport uses a 62 ms cut from the generated Zero-Gate Click.
+
 ## 3. Training Image Corpus (338 Curated Plates)
-- **Nocturnal fauna (110 plates)** and **radiographs/scans (14 plates):** Openverse CC/PD API (Flickr, Wikimedia, Smithsonian, Rawpixel contributors; CC0/CC-BY/CC-PDM/CC-BY-SA).
-- **Historical thinkers, CCRU circle, and contemporary public figures (114 plates from 38 figures):** Wikipedia REST Page Summary portraits and Openverse CC portraits, transformed through volumetric dark-field thermal, infrared, and CRT optics solely for non-commercial educational machine-learning research.
+- **Nocturnal fauna (110 plates)** and **radiographs/scans (14 plates):** Openverse image search. The [item manifest](process/corpus_sources.json) lists each title, contributor, source page and recorded licence. The [process figures](process/figure_sources.md) credit each displayed photograph, link its source and identify the transformed plates. The full training set is local working data.
+- **Historical thinkers, CCRU circle, and contemporary public figures (114 plates from 38 name queries):** Wikipedia portraits and Openverse search results, transformed through volumetric dark-field thermal, infrared, and CRT optics solely for non-commercial educational machine-learning research.
 - **Optical CRT diagrams (100 plates):** Procedurally rendered original works (CC0) using canonical CCRU Decimal Numogram coordinates, Lissajous oscilloscopes, and six-line hexagram radar grids.
 
 
@@ -71,7 +73,7 @@ The anatomical suspension is a separate [CC BY-SA 4.0](https://creativecommons.o
 | [Courier Prime](https://github.com/quoteunquoteapps/CourierPrime) | Alan Dague-Greene and the Courier Prime Project Authors, SIL OFL 1.1 | Unmodified Fontsource regular and bold WOFF2. |
 | [Noto Serif](https://github.com/notofonts/latin-greek-cyrillic) | The Noto Project Authors, SIL OFL 1.1 | Unmodified Cyrillic WOFF2, limited by CSS to the work title's two Cyrillic letters. |
 | [DejaVu Sans Mono](https://dejavu-fonts.github.io/License.html) | Bitstream and DejaVu contributors, Bitstream Vera and DejaVu terms | Unmodified WOFF2 distributed with Blender, limited by CSS to two symbols. |
-| [Motion](https://github.com/motiondivision/motion) | Motion contributors, MIT | Dossier, tab and archive transitions. |
+| [Motion](https://github.com/motiondivision/motion) | Motion contributors, MIT | Earlier interface prototypes. |
 | [Three.js](https://github.com/mrdoob/three.js) | Three.js authors, MIT | Lighting, glTF loading and postprocessing. |
 | [Draco](https://github.com/google/draco) | Google, Apache 2.0 | Mesh compression and browser decoding. |
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) | Garrett Johnson, MIT | Ray intersections for selection, occlusion and camera movement. |

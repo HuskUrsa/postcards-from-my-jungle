@@ -23,56 +23,81 @@ async function envelope(src) {
 export function TapeTrace({ src, player }) {
   const ref = useRef(null);
   useEffect(() => {
-    let closed = false;
     const listeners = new AbortController();
+    const audio = player.current;
+    let frame = 0;
     if (!cache.has(src)) cache.set(src, envelope(src));
     cache
       .get(src)
       .then(({ points, scale, duration }) => {
-        const draw = () => {
-          if (closed) return;
-          const c = ref.current,
-            ctx = c.getContext("2d"),
-            w = c.width,
-            h = c.height;
-          ctx.clearRect(0, 0, w, h);
-          ctx.strokeStyle = "#665b55";
-          ctx.beginPath();
-          ctx.moveTo(0, h / 2);
-          ctx.lineTo(w, h / 2);
-          ctx.stroke();
-          ctx.strokeStyle = "#ceba9c";
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          points.forEach((p, i) => {
-            const x = (i * w) / (points.length - 1),
-              y = h / 2 - (p * h * 0.44) / scale;
-            i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-          });
-          ctx.stroke();
-          const elapsed =
-            player.current?.getAttribute("data-src") === src
-              ? player.current.currentTime
-              : 0;
-          ctx.fillStyle = "#d76459";
-          ctx.fillRect((w * elapsed) / duration, 2, 2, h - 4);
-          c.nextElementSibling.textContent =
-            elapsed.toFixed(1) + " / " + duration.toFixed(1) + " s";
+        if (listeners.signal.aborted || !ref.current || !audio) return;
+        const canvas = ref.current;
+        const context = canvas.getContext("2d");
+        const { width, height } = canvas;
+        const trace = document.createElement("canvas");
+        trace.width = width;
+        trace.height = height;
+        const ink = trace.getContext("2d");
+        ink.strokeStyle = "#665b55";
+        ink.beginPath();
+        ink.moveTo(0, height / 2);
+        ink.lineTo(width, height / 2);
+        ink.stroke();
+        ink.strokeStyle = "#ceba9c";
+        ink.lineWidth = 1.25;
+        ink.beginPath();
+        points.forEach((point, index) => {
+          const x = (index * width) / (points.length - 1);
+          const y = height / 2 - (point * height * 0.44) / scale;
+          if (index) ink.lineTo(x, y);
+          else ink.moveTo(x, y);
+        });
+        ink.stroke();
 
-        };
-        if (closed) return;
-        for (const event of ["timeupdate", "seeked", "loadedmetadata", "emptied", "ended"]) {
-          player.current?.addEventListener(event, draw, { signal: listeners.signal });
+        const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const clock = canvas.nextElementSibling;
+        const matches = () => audio.dataset.src === src;
+        function draw() {
+          const elapsed = matches() ? audio.currentTime : 0;
+          context.clearRect(0, 0, width, height);
+          context.drawImage(trace, 0, 0);
+          context.fillStyle = matches() && !audio.paused && !audio.ended ? "#d76459" : "#a7997d";
+          context.fillRect(Math.min(width - 2, width * elapsed / duration), 2, 2, height - 4);
+          const label = elapsed.toFixed(1) + " / " + duration.toFixed(1) + " s";
+          if (clock.textContent !== label) clock.textContent = label;
         }
-        draw();
+        function cancel() {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          draw();
+        }
+        function advance() {
+          frame = 0;
+          draw();
+          if (matches() && !motion.matches && !audio.paused && !audio.ended && audio.readyState >= 3) {
+            frame = requestAnimationFrame(advance);
+          }
+        }
+        function refresh() {
+          if (!frame) advance();
+        }
+        const options = { signal: listeners.signal };
+        for (const event of ["playing", "timeupdate", "seeked", "loadedmetadata"]) {
+          audio.addEventListener(event, refresh, options);
+        }
+        for (const event of ["pause", "waiting", "emptied", "ended"]) {
+          audio.addEventListener(event, cancel, options);
+        }
+        motion.addEventListener("change", () => { cancel(); refresh(); }, options);
+        refresh();
       })
-      .catch((e) => {
+      .catch((error) => {
         cache.delete(src);
-        if (!closed) console.error(e);
+        if (!listeners.signal.aborted) console.error(error);
       });
     return () => {
-      closed = true;
       listeners.abort();
+      cancelAnimationFrame(frame);
     };
   }, [src, player]);
   return (

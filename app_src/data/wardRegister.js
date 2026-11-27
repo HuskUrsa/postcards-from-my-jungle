@@ -74,7 +74,7 @@ export function wardRegister(source) {
     if (ciphers.aq.total !== target || initialRoot !== high)
       throw new Error("Invalid inscription at " + plate.plateCode);
     return {
-      ...plate, formerName: plate.name, name, ciphers,
+      ...plate, formerName: plate.name, historicalCiphers: plate.ciphers, name, ciphers,
       land2025Audit: {
         ...plate.land2025Audit, targetAQ: target, actualAQ: ciphers.aq.total,
         initial: name[0], initialRoot, totalMatches: true, initialMatchesHighZone: true,

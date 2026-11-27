@@ -6,7 +6,7 @@ curated 338-image B+C depth-rich dataset on Apple Silicon MPS (or CUDA/CPU).
 Key engineering improvements over baseline fp32 loop:
   - Preloads all 338 resized tensors directly into RAM (zero disk/PIL decode bottleneck per step)
   - Uses EMAModel(..., use_ema_warmup=True, decay=0.995) so EMA weights are not poisoned by step-0 init
-  - Uses compact 24M-param UNet2DModel (64, 128, 256, 256) with attention at 16x16 and 8x8 + MPS bfloat16 autocast
+  - Uses compact 26.62M-param UNet2DModel (64, 128, 256, 256) with attention at 16x16 and 8x8 + MPS bfloat16 autocast
   - Saves step progression strips, loss curve, Section 10 nearest-neighbor memorization check, and 50 final plates
 """
 
@@ -28,7 +28,7 @@ from diffusers.utils import make_image_grid
 from PIL import Image
 from torchvision import transforms
 
-ROOT = Path("/Users/samhoyek/Desktop/studio_local/08.university/postcards-from-my-jungle")
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def preload_tensors(folder: Path, image_size: int) -> torch.Tensor:
@@ -79,14 +79,14 @@ def sample_ddim(unet, noise_scheduler, image_size: int, device: torch.device, us
     return x.clamp(-1, 1)
 
 
-def main():
+def main(argv=None, output_root=ROOT):
     parser = argparse.ArgumentParser()
     parser.add_argument("--image-size", type=int, default=64)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--train-steps", type=int, default=3500)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--seed", type=int, default=498)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         os.nice(12)
@@ -104,8 +104,7 @@ def main():
 
     # Move entire dataset (only ~16 MB at 64x64) straight to GPU memory for zero transfer overhead
     all_imgs_dev = all_imgs.to(device)
-    batches_per_epoch = max(1, n_imgs // args.batch_size)
-    approx_epochs = -(-args.train_steps // batches_per_epoch)
+    approx_epochs = round(args.train_steps * args.batch_size / n_imgs, 1)
 
     model = make_model(args.image_size).to(device)
     params_m = sum(p.numel() for p in model.parameters()) / 1e6
@@ -117,9 +116,9 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     lr_scheduler = get_cosine_schedule_with_warmup(optimizer, min(300, args.train_steps // 10), args.train_steps)
 
-    proc_dir = ROOT / "process"
-    ckpt_dir = ROOT / "checkpoints"
-    img_out_dir = ROOT / "images"
+    proc_dir = output_root / "process"
+    ckpt_dir = output_root / "checkpoints"
+    img_out_dir = output_root / "images"
     for d in (proc_dir, ckpt_dir, img_out_dir):
         d.mkdir(parents=True, exist_ok=True)
     # Remove any old preview strips

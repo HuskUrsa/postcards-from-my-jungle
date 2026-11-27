@@ -8,21 +8,21 @@ import {
   ChevronRight,
   Fingerprint,
   Menu,
-  Play,
   Search,
-  Square,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import { ProcessArchive } from "./ProcessArchive.jsx";
-import { TapeTrace } from "./audio/TapeTrace.jsx";
+import { Encounter, Exposure, LampHints } from "./WardInstruments.jsx";
+import { FieldDiagram, PlateRecord } from "./Concordance.jsx";
 import { LabyrinthEngine } from "./world/LabyrinthEngine.js";
 import { SoundEngine } from "./audio/SoundEngine.js";
 import {
   AQ_MAP,
   SYNX_MAP,
   calcCipher,
+  floorRouteAt,
   detectEasterEgg,
   CORRUPTED_TICKER,
 } from "./data/ciphers.js";
@@ -38,7 +38,16 @@ const routePlate =
     ? Math.min(49, Number(params.get("plate")))
     : null;
 const proof = ["0", "45", "90"].includes(params.get("proof"));
-const panels = ["gallery", "summon", "guide", "mllab", "kit"];
+const panels = [
+  "gallery",
+  "summon",
+  "guide",
+  "mllab",
+  "kit",
+  "record",
+  "diagram",
+  "exposure",
+];
 const firstPanel = panels.includes(params.get("modal"))
   ? params.get("modal")
   : routePlate !== null ||
@@ -68,15 +77,17 @@ function Instructions() {
         <dd className="for-touch">Swipe on the right</dd>
       </div>
       <div>
-        <dt>Read an orb</dt>
+        <dt>Inspect a lit skin</dt>
         <dd className="for-mouse">
-          <kbd>E</kbd> or click as it glows
+          Aim, then press <kbd>E</kbd> or click
         </dd>
-        <dd className="for-touch">Tap the orb</dd>
+        <dd className="for-touch">Tap the skin to read its record</dd>
       </div>
       <div>
         <dt>Field kit</dt>
-        <dd className="for-mouse"><kbd>Esc</kbd> or <kbd>Tab</kbd></dd>
+        <dd className="for-mouse">
+          <kbd>Esc</kbd> or <kbd>Tab</kbd>
+        </dd>
         <dd className="for-touch">Tap Field kit</dd>
       </div>
     </dl>
@@ -111,6 +122,7 @@ export default function App() {
   const [codexError, setCodexError] = useState(false);
   const [galleryFilter, setGalleryFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [stock, setStock] = useState(-1);
   const [query, setQuery] = useState("");
   const [muted, setMuted] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -121,7 +133,19 @@ export default function App() {
   const [encounteredCount, setEncounteredCount] = useState(0);
   const [toast, setToast] = useState(null);
   const visited = useRef(new Set());
-  const poles = useRef(new Set());
+  const contacts = useRef(new Set());
+  const [physicalZones, setPhysicalZones] = useState(new Set());
+  const [trained, setTrained] = useState(new Set());
+  const [diagramZone, setDiagramZone] = useState(null);
+  const [recordLeaf, setRecordLeaf] = useState(undefined);
+  const trail = useRef([]);
+  const noteAction = useCallback(
+    (action) =>
+      setTrained((prev) =>
+        prev.has(action) ? prev : new Set([...prev, action]),
+      ),
+    [],
+  );
   const canvasHostRef = useRef(null);
   const audioElRef = useRef(null);
   const engineRef = useRef(null);
@@ -167,33 +191,28 @@ export default function App() {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const selectDemon = useCallback(
-    (idx, { fromGaze = false, autoPlay = false, snap = false } = {}) => {
+    (idx, { fromGaze = false, autoPlay = false, snap = false, inExposure = false } = {}) => {
       if (!codex) return;
       const total = codex.plates.length;
       const target = ((idx % total) + total) % total;
       const plate = codex.plates[target];
       blockingRef.current = true;
+      if (!inExposure) trail.current = [];
       setActiveIdx(target);
-      setModal(null);
-      setSheetOpen(true);
+      setRecordLeaf(undefined);
+      setDiagramZone(plate.zones[0]);
+      noteAction("inspect");
+      setModal(inExposure ? "exposure" : null);
+      setSheetOpen(!inExposure);
       const eng = engineRef.current;
       eng?.focusDemon(target, { fromGaze, snap });
       visited.current.add(target);
       setEncounteredCount(visited.current.size);
-      const before = poles.current.has(5) && poles.current.has(4);
-      plate.zones.forEach((z) => poles.current.add(z));
-      if (!before && poles.current.has(5) && poles.current.has(4)) {
-        eng?.unlockKatak();
-        notify(
-          "Current 5::4",
-          "Both poles are wet. The cut in the floor runs to One.",
-        );
-      }
       const se = soundRef.current;
       if (autoPlay || se?.isPlaying)
         se?.playClip("./" + codex.sounds[plate.soundIndex].file);
     },
-    [codex, notify],
+    [codex, noteAction],
   );
 
   useEffect(() => {
@@ -207,6 +226,45 @@ export default function App() {
     try {
       eng = new LabyrinthEngine(canvasHostRef.current, codex, se, {
         onSelectDemon: (idx) => selectDemon(idx, { fromGaze: true }),
+        onWalk: () => noteAction("walk"),
+        onLook: () => noteAction("look"),
+        onVisitZone: (zone) => {
+          const contactsMade = contacts.current;
+          const fresh = !contactsMade.has(zone);
+          contactsMade.add(zone);
+          if (fresh) setPhysicalZones(new Set(contactsMade));
+          setDiagramZone(zone);
+          const current = floorRouteAt("current", zone);
+          const gate = floorRouteAt("gate", zone);
+          const liveRoute = current.from.every(z => contactsMade.has(z)) ? current : gate;
+          const contactNote = liveRoute
+            ? `${liveRoute.label} conducts to Zone ${liveRoute.to}. Open the floor diagram to trace it.`
+            : "Zero has no wired gate. Touch Nine to trace the Plex Loop.";
+          const joined = contactsMade.has(4) && contactsMade.has(5);
+          soundRef.current?.playKeyTick(11 + zone);
+          notify(
+            "WELL " + zone,
+            joined && [4, 5].includes(zone)
+              ? "Five and Four conduct. Trace the Sink to One on the floor diagram."
+              : zone === 4
+                ? "Four's gate carries ten to One. Five still lies open."
+                : zone === 5
+                  ? "Five answers. Find Four to close the pair."
+                  : contactNote,
+          );
+        },
+        onRegister: () => {
+          trail.current = [];
+          blockingRef.current = true;
+          setSheetOpen(false);
+          setModal("gallery");
+        },
+        onReceiver: () => {
+          trail.current = [];
+          blockingRef.current = true;
+          setSheetOpen(false);
+          setModal("summon");
+        },
       });
       engineRef.current = eng;
       eng.rig.locked = true;
@@ -218,8 +276,6 @@ export default function App() {
           if (!visited.current.size && routePlate !== null) {
             eng.focusDemon(routePlate, { snap: true });
             visited.current.add(routePlate);
-            codex.plates[routePlate].zones.forEach((z) => poles.current.add(z));
-            if (poles.current.has(5) && poles.current.has(4)) eng.unlockKatak();
             setEncounteredCount(visited.current.size);
           }
           if (params.get("axsys") === "1") eng.setAxsys(true);
@@ -249,14 +305,15 @@ export default function App() {
       eng?.dispose();
       se.dispose();
     };
-  }, [codex, selectDemon]);
+  }, [codex, selectDemon, noteAction, notify]);
 
   useEffect(() => {
     const rig = engineRef.current?.rig;
     if (!rig) return;
+    engineRef.current.setInspection?.(sheetOpen && !modal && !proof);
     rig.reading = sheetOpen || proof;
     rig.locked = panelOpen || !ready;
-  }, [panelOpen, sheetOpen, ready, codex]);
+  }, [panelOpen, sheetOpen, ready, codex, modal]);
 
   useEffect(() => {
     const onLock = () => {
@@ -276,7 +333,7 @@ export default function App() {
     const focusables = () =>
       [
         ...panel.querySelectorAll(
-          "button:not(:disabled),input,select,a[href],summary",
+          "button:not(:disabled),input,textarea,select,a[href],summary",
         ),
       ].filter((el) => el.getClientRects().length);
     const first = panel.querySelector("[data-initial-focus]:not(:disabled)");
@@ -312,6 +369,7 @@ export default function App() {
   }, [axsysMode]);
 
   function enter() {
+    trail.current = [];
     if (!ready || wardError) {
       setSheetOpen(false);
       setModal("kit");
@@ -328,6 +386,8 @@ export default function App() {
     });
   }
   function openPanel(which) {
+    const current = modal || (sheetOpen ? "sheet" : null);
+    if (current && current !== which) trail.current.push(current);
     blockingRef.current = true;
     setSheetOpen(false);
     setModal(which);
@@ -357,11 +417,18 @@ export default function App() {
       if (ready) enter();
       return;
     }
-    if (modal === "kit" || sheetOpen) {
-      enter();
-      return;
+    const previous = trail.current.pop();
+    if (previous && previous !== "intro") {
+      setModal(previous === "sheet" ? null : previous);
+      setSheetOpen(previous === "sheet");
+    } else if (previous === "intro") {
+      setSheetOpen(false);
+      setModal("intro");
+    } else if (ready && !wardError) enter();
+    else {
+      setSheetOpen(false);
+      setModal(modal === "kit" ? "intro" : "kit");
     }
-    openPanel("kit");
   }
 
   useEffect(() => {
@@ -382,13 +449,13 @@ export default function App() {
         e.repeat
       )
         return;
-      if (sheetOpen && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      if ((sheetOpen || modal === "exposure") && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
-        selectDemon(activeIdx + (e.key === "ArrowRight" ? 1 : -1));
+        selectDemon(activeIdx + (e.key === "ArrowRight" ? 1 : -1), { inExposure: modal === "exposure" });
         return;
       }
       if (
-        (!panelOpen || sheetOpen) &&
+        (!panelOpen || sheetOpen || modal === "exposure") &&
         e.code === "Space" &&
         !e.target.closest?.("button,summary")
       ) {
@@ -399,6 +466,7 @@ export default function App() {
       if (modal) return;
       const key = e.key.toLowerCase();
       if (key === "g") openPanel("gallery");
+      if (key === "m") openPanel("diagram");
       if (key === "/") {
         e.preventDefault();
         openPanel("summon");
@@ -498,7 +566,42 @@ export default function App() {
           p.plateCode,
         ].some((s) => norm(s).includes(norm(needle))),
       );
-  const entryNames = codex.figures.filter((f) => f.summonsPlate === activeIdx);
+  const visiblePlates = stock === -1 ? filtered : filtered.slice(stock * 10, stock * 10 + 10);
+  const trimmedQuery = query.trim();
+  const withoutArticle = trimmedQuery.replace(/^the\s+/i, "");
+  const compareArticle = trimmedQuery && withoutArticle !== trimmedQuery;
+  const namedMatch =
+    query &&
+    [
+      codex.plates[summonIdx].name,
+      codex.plates[summonIdx].formerName,
+      codex.plates[summonIdx].plateCode,
+      ...(codex.plates[summonIdx].aliases || []),
+    ].some((s) => norm(s) === norm(query));
+  function readLeaf(leaf) {
+    setRecordLeaf(leaf);
+    openPanel("record");
+  }
+  function trace(route) {
+    if (engineRef.current?.traceRoute(route.id)) {
+      enter();
+      const [a, b] = route.from;
+      let direction = `Follow the joined leads from ${a}::${b} to Zone ${route.to}.`;
+      if (route.kind === "gate")
+        direction = a === route.to
+          ? `The broken marks circle back to Zone ${a}.`
+          : `Follow the broken marks from Zone ${a} to Zone ${route.to}.`;
+      notify(
+        route.id === "gate" ? "GATE IV · 10" : route.label.toUpperCase(),
+        direction,
+      );
+    }
+  }
+  function rewind() {
+    const player = audioElRef.current;
+    if (player && Number.isFinite(player.duration)) player.currentTime = 0;
+    soundRef.current?.playTransportClick();
+  }
   const surface = modal || (sheetOpen ? "sheet" : null);
   const canWalk = ready && !wardError;
   return (
@@ -527,6 +630,7 @@ export default function App() {
             </span>{" "}
             plates read
           </div>
+          {canWalk && !proof && <LampHints actions={trained} />}
           <div className="touch-pad" aria-hidden="true">
             <span>Walk</span>
           </div>
@@ -556,42 +660,34 @@ export default function App() {
           >
             {surface === "intro" && (
               <>
-                <div className="intake-title">
+                <div className="lamp-handover">
                   <span className="accession">{codex.title}</span>
-                  <h1 id="panel-title">
-                    The flooded
-                    <br />
-                    <em>ward.</em>
-                  </h1>
-                </div>
-                <p className="intro-copy">
-                  Fifty negatives are suspended in the dark. Hold your light on
-                  one. When its skin brightens, you can read the plate and hear
-                  what the room kept.
-                </p>
-                <Instructions />
-                <div className="entry-actions">
-                  {wardError ? (
-                    <p role="status">
-                      The ward is out of reach. Its plates are still here.
-                    </p>
-                  ) : (
+                  <h1 id="panel-title">Flooded ward</h1>
+                  <p>Lift the lamp. Something on the wire is breathing.</p>
+                  <div className="entry-actions">
+                    {wardError ? (
+                      <p role="status">
+                        The lamp is out. The register can still be opened.
+                      </p>
+                    ) : (
+                      <button
+                        className="primary lamp-switch"
+                        disabled={!ready}
+                        aria-label="Enter the ward"
+                        data-initial-focus
+                        onClick={enter}
+                      >
+                        <i aria-hidden="true" />
+                        {ready ? "Take the lamp" : "Drawing current…"}
+                      </button>
+                    )}
                     <button
-                      className="primary"
-                      disabled={!ready}
-                      data-initial-focus
-                      onClick={enter}
+                      className="underlink"
+                      onClick={() => openPanel("gallery")}
                     >
-                      {ready ? "Enter the ward" : "Developing the ward…"}{" "}
-                      <ArrowRight size={17} />
+                      Open the register
                     </button>
-                  )}
-                  <button
-                    className="underlink"
-                    onClick={() => openPanel("gallery")}
-                  >
-                    Open the register
-                  </button>
+                  </div>
                 </div>
               </>
             )}
@@ -621,6 +717,14 @@ export default function App() {
                     </span>
                     <kbd>/</kbd>
                   </button>
+                  <button onClick={() => openPanel("diagram")}>
+                    <Fingerprint />
+                    <span>
+                      Floor diagram{" "}
+                      <small>{physicalZones.size} of 10 wells contacted</small>
+                    </span>
+                    <kbd>M</kbd>
+                  </button>
                   <button onClick={() => openPanel("guide")}>
                     <Fingerprint />
                     <span>
@@ -645,7 +749,7 @@ export default function App() {
                   </div>
                 </fieldset>
                 <fieldset>
-                  <legend>Instruments</legend>
+                  <legend>Relay switches</legend>
                   <div className="switch-row">
                     <button
                       aria-pressed={showBasins}
@@ -678,6 +782,12 @@ export default function App() {
                     </button>
                   </div>
                 </fieldset>
+                <button
+                  className="underlink service-record"
+                  onClick={() => openPanel("mllab")}
+                >
+                  Production archive <ArrowUpRight size={13} />
+                </button>
                 {canWalk && (
                   <button className="primary" onClick={enter}>
                     Return to the ward <ArrowRight size={17} />
@@ -709,7 +819,8 @@ export default function App() {
                 <p className="body-serif">
                   Each address is a pair of zones. In the central circuit the
                   current loops. Warp and Plex lie beyond it. Visit Five and
-                  Four to wake the cut that runs to One.
+                  Four to wake the cut that runs to One. Point down at each
+                  numbered well and make contact. M opens the floor diagram.
                 </p>
                 <button
                   className="primary"
@@ -724,7 +835,9 @@ export default function App() {
               <>
                 <header className="panel-head">
                   <div>
-                    <span className="accession">Contact sheet</span>
+                    <span className="accession">
+                      Contact sheets / Mesh 00–44 + five syzygies
+                    </span>
                     <h2 id="panel-title">Plate register</h2>
                   </div>
                   <CloseButton onClick={closePanel} label="Close register" />
@@ -736,7 +849,10 @@ export default function App() {
                       type="search"
                       aria-label="Find a plate by name or address"
                       value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setStock(-1);
+                      }}
                       placeholder="Name or address"
                     />
                   </label>
@@ -749,15 +865,52 @@ export default function App() {
                       <button
                         key={f}
                         aria-pressed={galleryFilter === f}
-                        onClick={() => setGalleryFilter(f)}
+                        onClick={() => {
+                          setGalleryFilter(f);
+                          setStock(-1);
+                        }}
                       >
                         {f}
                       </button>
                     ))}
                   </div>
                 </div>
-                <div className="gallery-grid">
-                  {filtered.map((p) => (
+                <nav className="stock-selector" aria-label="Film strips">
+                  <span>Strip</span>
+                  <button
+                    aria-pressed={stock === -1}
+                    onClick={() => setStock(-1)}
+                  >
+                    All
+                  </button>
+                  {Array.from(
+                    { length: Math.ceil(filtered.length / 10) },
+                    (_, i) => (
+                      <button
+                        key={i}
+                        aria-pressed={stock === i}
+                        onClick={() => setStock(i)}
+                      >
+                        {pad(i + 1)}
+                      </button>
+                    ),
+                  )}
+                  <button
+                    className="view-exposures"
+                    disabled={!visiblePlates.length}
+                    onClick={() => {
+                      openPanel("exposure");
+                      selectDemon(visiblePlates[0].index, { inExposure: true });
+                    }}
+                  >
+                    View exposures <ArrowUpRight size={14} />
+                  </button>
+                </nav>
+                <div
+                  key={stock + "-" + galleryFilter + "-" + search}
+                  className="gallery-grid"
+                >
+                  {visiblePlates.map((p) => (
                     <button
                       key={p.index}
                       className="gallery-tile"
@@ -794,12 +947,14 @@ export default function App() {
             {surface === "summon" && (
               <>
                 <header className="panel-head">
-                  <h2 id="panel-title">Summoner</h2>
+                  <div>
+                    <span className="accession">Qianliyan / line receiver</span>
+                    <h2 id="panel-title">Summoner</h2>
+                  </div>
                   <CloseButton onClick={closePanel} />
                 </header>
-                <p className="body-serif">
-                  Speak a name into the line. Its numbers carry the call to a
-                  plate.
+                <p className="receiver-instruction">
+                  Enter a name in the line. Listen for the body that answers.
                 </p>
                 <form
                   className="summon-input-row"
@@ -808,9 +963,16 @@ export default function App() {
                     summon(query);
                   }}
                 >
-                  <input
+                  <textarea
+                    rows={1}
                     data-initial-focus
                     aria-label="Summoning phrase"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        e.currentTarget.form.requestSubmit();
+                      }
+                    }}
                     placeholder="A name or phrase"
                     value={query}
                     autoComplete="off"
@@ -852,6 +1014,33 @@ export default function App() {
                     </div>
                   </div>
                 )}
+                {query.trim() && (
+                  <p className="routing-note">
+                    {namedMatch
+                      ? "The register recognizes this inscription."
+                      : /^axsys(?:[ -]crash)?$/i.test(query.trim())
+                        ? "Axsys enters the Plex loop."
+                        : "The receiver divides AQ by 50. The remainder selects the plate, counting from zero."}
+                  </p>
+                )}
+                {compareArticle && (
+                  <p className="article-test">
+                    Without “the”{" "}
+                    <b>AQ {calcCipher(withoutArticle, AQ_MAP).total}</b> ·{" "}
+                    <b>Synx {calcCipher(withoutArticle, SYNX_MAP).total}</b>{" "}
+                    <button onClick={() => setQuery(withoutArticle)}>
+                      Tune to this wording
+                    </button>
+                  </p>
+                )}
+                <div className="receiver-notes">
+                  <button className="underlink" onClick={() => readLeaf("receiver")}>
+                    Transmission notes <ArrowUpRight size={13} />
+                  </button>
+                  <button className="underlink" onClick={() => readLeaf("thermal")}>
+                    Thermal intercept <ArrowUpRight size={13} />
+                  </button>
+                </div>
                 <details className="paper-fold">
                   <summary>Intercepted names</summary>
                   <div className="whispers">
@@ -879,125 +1068,87 @@ export default function App() {
             )}
             {surface === "sheet" && (
               <>
-                <header className="sheet-bar">
-                  <button onClick={() => openPanel("gallery")}>
-                    <BookOpen size={15} /> Register
-                  </button>
-                  <CloseButton onClick={closePanel} label="Close plate" />
-                </header>
-                <div className="sheet-content" key={activeIdx}>
-                  <div className="plate-heading">
+                <CloseButton onClick={closePanel} label="Close plate" />
+                <Encounter
+                  plate={plate}
+                  sound={sound}
+                  utterance={xeno}
+                  player={audioElRef}
+                  playing={playing}
+                  onToggle={toggleAudio}
+                  onRewind={rewind}
+                  onTurn={(dir) => selectDemon(activeIdx + dir)}
+                  onAction={(which) => {
+                    if (which === "record") readLeaf(undefined);
+                    else {
+                      if (which === "diagram") setDiagramZone(plate.zones[0]);
+                      openPanel(which);
+                    }
+                  }}
+                  fallback={Boolean(wardError)}
+                />
+              </>
+            )}
+            {surface === "exposure" && (
+              <>
+                <CloseButton onClick={closePanel} label="Lower exposure" />
+                <Exposure
+                  plate={plate} utterance={xeno} playing={playing}
+                  onTurn={direction => selectDemon(activeIdx + direction, { inExposure: true })}
+                  onToggle={toggleAudio} onRead={() => readLeaf("exposure")}
+                />
+              </>
+            )}
+            {surface === "record" && (
+              <>
+                <header className="panel-head">
+                  <div>
                     <span className="accession">
-                      {plate.plateCode} / {plate.address}
+                      {plate.plateCode}　/　{plate.address}
                     </span>
-                    <h2 className="sheet-entity-name" id="panel-title">
-                      {plate.name}
-                    </h2>
-                    {plate.formerName && (
-                      <p className="former-name">
-                        Previously known as {plate.formerName}
-                      </p>
-                    )}
+                    <h2 id="panel-title">Source record</h2>
                   </div>
-                  <figure className="negative">
-                    <img
-                      src={"./" + plate.image}
-                      alt={"Original exposure of " + plate.name}
-                    />
-                    <figcaption>
-                      <span>{plate.region}</span>
-                      <span>{plate.classification}</span>
-                    </figcaption>
-                  </figure>
-                  <blockquote>
-                    <p>{xeno.utterance}</p>
-                    <cite>“{xeno.gloss}”</cite>
-                  </blockquote>
-                  <div className="tape-unit">
-                    <div className="tape-head">
-                      <div>
-                        <span className="accession">
-                          Tape {pad(plate.soundIndex + 1)}
-                        </span>
-                        <h3>{sound.label}</h3>
-                      </div>
-                      <button
-                        className="icon-button"
-                        aria-label={playing ? "Stop tape" : "Play tape"}
-                        onClick={toggleAudio}
-                      >
-                        {playing ? <Square size={15} /> : <Play size={15} />}
-                      </button>
-                    </div>
-                    <TapeTrace src={"./" + sound.file} player={audioElRef} />
+                  <CloseButton
+                    onClick={closePanel}
+                    label="Close source record"
+                  />
+                </header>
+                <PlateRecord
+                  key={plate.index + "-" + recordLeaf}
+                  plate={plate}
+                  codex={codex}
+                  initialLeaf={recordLeaf}
+                  onSummon={summon}
+                  onOpenArchive={() => openPanel("mllab")}
+                  onOpenDiagram={(zone) => {
+                    setDiagramZone(zone ?? plate.zones[0]);
+                    openPanel("diagram");
+                  }}
+                />
+              </>
+            )}
+            {surface === "diagram" && (
+              <>
+                <header className="panel-head">
+                  <div>
+                    <span className="accession">Decimal Labyrinth</span>
+                    <h2 id="panel-title">Floor diagram</h2>
                   </div>
-                  <details className="paper-fold">
-                    <summary>Field markings</summary>
-                    <dl className="markings">
-                      {[
-                        ["Address", plate.address],
-                        ["AQ", plate.ciphers.aq.total],
-                        ["Synx", plate.ciphers.synx.total],
-                        ["Pitch", plate.pitchLabel],
-                        ["Particles", plate.particles],
-                        [
-                          "Gates",
-                          plate.gates
-                            .map((g) => g.zone + " → " + g.dest)
-                            .join(" · "),
-                        ],
-                        ["Door", plate.door?.name],
-                        ["Card", plate.decadology?.card],
-                        ["Rites", plate.rites?.map((r) => r.path).join(" · ")],
-                        ["Other names", plate.aliases?.join(" · ")],
-                      ]
-                        .filter(([, v]) => v != null && v !== "")
-                        .map(([label, value]) => (
-                          <div key={label}>
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                          </div>
-                        ))}
-                    </dl>
-                  </details>
-                  {entryNames.length > 0 && (
-                    <details className="paper-fold">
-                      <summary>Intercepts</summary>
-                      <div className="whispers">
-                        {entryNames.map((f) => (
-                          <button key={f.name} onClick={() => summon(f.name)}>
-                            {f.name} · {f.aq.total}
-                          </button>
-                        ))}
-                      </div>
-                    </details>
-                  )}
-                </div>
-                <footer className="sheet-footer">
-                  <button
-                    className="icon-button"
-                    aria-label="Previous plate"
-                    onClick={() => selectDemon(activeIdx - 1)}
-                  >
-                    <ChevronLeft size={19} />
-                  </button>
-                  <span>
-                    Plate {pad(activeIdx + 1)} / {codex.plates.length}
-                  </span>
-                  <button
-                    className="icon-button"
-                    aria-label="Next plate"
-                    onClick={() => selectDemon(activeIdx + 1)}
-                  >
-                    <ChevronRight size={19} />
-                  </button>
-                </footer>
+                  <CloseButton onClick={closePanel} label="Fold the diagram" />
+                </header>
+                <FieldDiagram
+                  codex={codex}
+                  visitedZones={physicalZones}
+                  initialZone={diagramZone ?? plate.zones[0]}
+                  onOpenPlate={(i) => selectDemon(i)}
+                  onTrace={trace}
+                />
               </>
             )}
             {surface === "mllab" && (
               <>
                 <header className="panel-head">
-                  <h2 id="panel-title">ML Training Lab &amp; Verification</h2>
+                  <h2 id="panel-title">Exposure laboratory</h2>
                   <CloseButton onClick={closePanel} />
                 </header>
                 <div className="course-content">

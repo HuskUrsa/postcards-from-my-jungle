@@ -1,23 +1,15 @@
-# `0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds`
+# 0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds
 
-**CART 498: Generative Artificial Intelligence (Fall 2026) · Assignment 5 · Sam Hoyek**
+Sam Hoyek · CART 498 · Assignment 5
 
-This project reframes the fictional GenAI jungle as an interactive 3D Three.js and custom GLSL Decimal Labyrinth housing 50 diffusion entities: the 45 canonical CCRU Pandemonium zone-pair demons (`Mesh-00` to `Mesh-44`) plus 5 Syzygy Apexes (`9::0`, `8::1`, `7::2`, `6::3`, `5::4`). The register pairs new address-bound names with historical aliases. The [process archive](./index.html?modal=mllab) documents training and links the work to *Machine Decision Is Not Final* (2025) and *How to Summon AI Demons with LLMs* (2025).
+Fifty fictional animals hang by wires in a flooded ward. A field lamp brings one into view. Each encounter holds a negative, a call and an address in the CCRU Decimal Numogram. Forty-five exposures correspond to pairs in the historical Pandemonium catalogue. Five further exposures belong to the ward. The register keeps each former name alongside its new inscription.
 
-## Training Strategy and Generation
+The image model trained from scratch on 338 plates. The corpus brought 110 animal search results into contact with 14 scans, 114 altered portrait-search images and 100 diagrams. A 26.62-million-parameter diffusion network trained at 64 × 64 for 3,500 steps on an M3 Max. Early previews showed colour drift. Switching from 100 DDIM steps to 1,000 DDPM steps changed what emerged from the dark. Of 96 candidates, the 50 with the strongest combination of dark corners, central contrast and edges became the exposures. The image notebook includes the sampler comparison and a follow-up experiment varying corpus size, resolution and training length.
 
-For images (`image-generation.ipynb`), I curated 338 depth-graded plates: 110 nocturnal fauna (lemurs, tarsiers, mantises, owls, moths, deep-sea specimens), 14 radiographs and MRIs, 114 thermal/infrared/CRT portraits across 38 historical thinkers and contemporary public figures, and 100 optical CRT Numogram and oscilloscope diagrams. A 26.62M-parameter unconditional `UNet2DModel` DDPM trained from scratch at 64x64 on Apple M3 Max MPS (`bfloat16`, `squaredcos_cap_v2`, cosine warmup, EMA warmup `decay=0.995`) for 3,500 steps (~350 epochs), reducing MSE loss from `0.8116` to `0.0181`. Exact 1,000-step ancestral DDPM sampling eliminated leading-timestep DDIM color drift; 50 converged plates were selected from 96 candidates. Nearest-neighbor L2 checks (`mean 33.77`) confirmed latent fusion rather than copying.
+The pretrained AudioLDM checkpoint `cvssp/audioldm-s-full-v2` generated sixteen 16 kHz mono calls lasting 2.8 to 11.6 seconds. Paper against a microphone gives way to metal, shortwave interference and sub-bass. A structured Gemini prompt paired sixteen utterances with field glosses using the ten zone particles. The receiver calculates letter values directly. The original images, calls and phrases can also be browsed in sequence in the plate register.
 
-For audio (`sound-generation.ipynb`), pre-trained `cvssp/audioldm-s-full-v2` generated 16 varied-duration `.wav` files (`2.8s` to `11.6s`) modulating the density of the suspended volumes. For language (`prompts/language_prompt.md`), a structured prompt built 16 xenoglossic phrases strictly from CCRU's ten Zone particles (`eiaoung, gl, dt, zx, skr, ktt, tch, pb, mnm, tn`). Deterministic JavaScript computes all AQ, Synx, and Ordinal sums.
+A further training run could test whether more animal profiles preserve distinctive silhouettes at 128 × 128. A stereo recording experiment could give the calls clearer positions along the wet walls.
 
-## Quality Improvements
+Gemini in Google Antigravity and OpenAI Codex assisted with corpus preparation, language, code and review through paid access. OpenAI ImageGen supplied art-direction studies through subscription access. The finished animal images and sounds used locally run models without per-generation fees. The notebooks, [language prompt](prompts/language_prompt.md) and [credits](ATTRIBUTION.md) document the process.
 
-Image detail would improve at 128x128 with 1,000+ plates, zero terminal SNR (`v_prediction`), and region conditioning. Audio would improve using 44.1 kHz stereo `Stable Audio Open 1.0`.
-
-## AI Tools Used
-
-Codex built the flooded ward in Blender and Three.js. Enter the ward, walk with WASD, aim at a glow and press E to inspect.
-
-- **Google Antigravity / Gemini agent in T3 Code (paid):** Dataset/training code, structured xenoglossia, notebooks, Three.js/GLSL 3D world, and Motion UI.
-- **AudioLDM (`cvssp/audioldm-s-full-v2`, free):** 16 audio clips.
-- **Custom DDPM (`diffusers`, free):** Trained locally from scratch.
+Serve the repository root over HTTP and open the ward. Walk with WASD, aim the lamp, and press E to inspect.

@@ -15,13 +15,12 @@ import soundfile as sf
 import torch
 from diffusers import AudioLDMPipeline
 
-ROOT = Path("/Users/samhoyek/Desktop/studio_local/08.university/postcards-from-my-jungle")
+ROOT = Path(__file__).resolve().parents[1]
 CODEX_PATH = ROOT / "data" / "codex.json"
-SOUNDS_DIR = ROOT / "sounds"
-SOUNDS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def main():
+def main(output_root=ROOT):
+    (output_root / "sounds").mkdir(parents=True, exist_ok=True)
     try:
         os.nice(12)
     except Exception:
@@ -43,7 +42,7 @@ def main():
     for item in sounds:
         idx = item["id"]
         dur = float(item["duration_s"])
-        out_path = ROOT / item["file"]
+        out_path = output_root / item["file"]
         print(f"[{idx+1:02d}/16] {item['label']} ({dur:.1f}s) -> {item['file']}", flush=True)
         gen = torch.Generator(device="cpu").manual_seed(4980 + idx)
         try:
@@ -87,8 +86,8 @@ def main():
         })
         print(f"   saved ({actual_dur}s, {meta[-1]['size_kb']} KB)", flush=True)
 
-    (ROOT / "process").mkdir(exist_ok=True)
-    (ROOT / "process" / "audio_stats.json").write_text(
+    (output_root / "process").mkdir(exist_ok=True)
+    (output_root / "process" / "audio_stats.json").write_text(
         json.dumps({"model": "cvssp/audioldm-s-full-v2", "device": device, "elapsed_s": round(time.time() - t0, 1), "clips": meta}, indent=2)
     )
     print(f"All 16 varied-duration sounds generated in {time.time()-t0:.1f}s!")

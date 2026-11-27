@@ -17,7 +17,8 @@ const vistas = {
 };
 
 export class WardCamera {
-  constructor(camera, canvas, pick) {
+  constructor(camera, canvas, pick, callbacks = {}) {
+    this.callbacks = callbacks;
     this.camera = camera;
     this.canvas = canvas;
     this.pick = pick;
@@ -176,6 +177,10 @@ export class WardCamera {
   }
 
   look(dx, dy, sensitivity) {
+    if (!this.hasLooked && (dx || dy)) {
+      this.hasLooked = true;
+      this.callbacks.onLook?.();
+    }
     this.turn.y -= dx * sensitivity;
     this.turn.x = MathUtils.clamp(this.turn.x - dy * sensitivity, -1.45, 1.45);
   }
@@ -206,6 +211,16 @@ export class WardCamera {
   tick(dt) {
     const press = (key) => Number(this.keys.has(key));
     if (!this.paused) {
+      if (
+        !this.hasLooked &&
+        (press("arrowleft") ||
+          press("arrowright") ||
+          press("arrowup") ||
+          press("arrowdown"))
+      ) {
+        this.hasLooked = true;
+        this.callbacks.onLook?.();
+      }
       const edge = this.playing && !this.captured ? this.edgeTurn || 0 : 0;
       this.turn.y +=
         (press("arrowleft") - press("arrowright") - edge) * dt * 1.55;
@@ -227,6 +242,10 @@ export class WardCamera {
         (-sin * x + cos * z) * speed,
       );
       this.mode = "manual";
+      if (!this.hasWalked) {
+        this.hasWalked = true;
+        this.callbacks.onWalk?.();
+      }
     }
     this.camera.position.copy(this.eye);
     this.camera.quaternion.setFromEuler(this.turn);

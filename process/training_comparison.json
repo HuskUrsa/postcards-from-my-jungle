@@ -1,0 +1,49 @@
+{
+  "sampler": "DDIM, 32 reverse steps, two fixed initial noise draws per resolution",
+  "seed": 498,
+  "held_out_plates": 16,
+  "batch_size": 4,
+  "steps": [
+    16,
+    64,
+    256
+  ],
+  "trials": [
+    {
+      "training_plates": 80,
+      "resolution": 32,
+      "held_out_mse": {
+        "16": 0.1464,
+        "64": 0.079,
+        "256": 0.0427
+      }
+    },
+    {
+      "training_plates": 322,
+      "resolution": 32,
+      "held_out_mse": {
+        "16": 0.1444,
+        "64": 0.0762,
+        "256": 0.0475
+      }
+    },
+    {
+      "training_plates": 80,
+      "resolution": 64,
+      "held_out_mse": {
+        "16": 0.131,
+        "64": 0.0652,
+        "256": 0.037
+      }
+    },
+    {
+      "training_plates": 322,
+      "resolution": 64,
+      "held_out_mse": {
+        "16": 0.1275,
+        "64": 0.0629,
+        "256": 0.0359
+      }
+    }
+  ]
+}

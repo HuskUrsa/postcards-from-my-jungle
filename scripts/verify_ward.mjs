@@ -4,7 +4,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 const base = (process.env.WARD_BASE_URL || "http://127.0.0.1:8194").replace(/\/$/, "");
-const out = path.resolve(".impeccable/ward-playtest");
+const out = path.resolve(".impeccable/ward-v5-playtest");
 fs.mkdirSync(out, { recursive: true });
 const macChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const browser = await chromium.launch({
@@ -61,6 +61,58 @@ try {
   await p.waitForFunction(() => document.querySelector("audio").currentTime > .04);
   await p.getByRole("button",{name:"Stop tape"}).click();
   await capture(p,"plate");
+  await p.getByRole("button",{name:"Examine exposure"}).click();
+  const originalFiles = new Set(), utterances = new Set(), calls = new Set();
+  for (let n = 0; n < 50; n++) {
+    const record = source.plates[(14 + n) % 50];
+    const original = p.locator(".negative img");
+    await original.evaluate(img => img.decode());
+    assert.equal(await original.getAttribute("src"), "./" + record.image);
+    originalFiles.add(record.image);
+    const utterance = await p.locator(".exposure-voice [lang=und]").innerText();
+    assert.equal(utterance, source.xenoglossia[record.xenoglossiaIndex].utterance);
+    utterances.add(utterance);
+    const call = source.sounds[record.soundIndex].file;
+    if (!calls.has(call)) {
+      await p.getByRole("button",{name:"Play tape",exact:true}).click();
+      await p.waitForFunction(file => {
+        const el = document.querySelector("audio");
+        return el.getAttribute("data-src") === "./" + file && el.currentTime > .02;
+      }, call, {polling:100}).catch(async err => {
+        throw Error("Tape " + call + " at exposure " + n + ": " + await p.locator("audio").evaluate(el =>
+          [el.getAttribute("data-src"), el.currentSrc, el.currentTime, el.error?.message, el.paused].join(" / ")), {cause:err});
+      });
+      const stop = p.getByRole("button",{name:"Stop tape",exact:true});
+      if (await stop.isVisible()) await stop.click();
+      calls.add(call);
+    }
+    if (n === 0) await capture(p, "negative");
+    await p.getByRole("button",{name:"Next exposure"}).click();
+  }
+  assert.equal(originalFiles.size,50);
+  assert.equal(calls.size,16);
+  assert.equal(utterances.size,16);
+  await p.getByRole("button",{name:"Lower exposure"}).click();
+  await p.getByRole("button",{name:"Floor diagram"}).click();
+  assert.equal(await p.getByRole("button",{name:/^Zone [0-9], unvisited$/}).count(),10);
+  await p.getByRole("button",{name:"Current",exact:true}).click();
+  assert.ok(await p.getByRole("button",{name:"Trace Sink on the floor"}).isDisabled());
+  await capture(p,"diagram");
+  await p.getByRole("button",{name:"Fold the diagram"}).click();
+  await p.getByRole("button",{name:"Source record"}).click();
+  await p.getByRole("button",{name:"Reading room",exact:true}).click();
+  assert.equal(await p.getByRole("combobox").locator("option").count(),8);
+  await p.getByRole("button",{name:/Open the process archive/}).click();
+  await p.getByText("Eight revisions to the Numogram",{exact:true}).click();
+  const layers = p.locator(".process-archive details").filter({has:p.getByText("Eight revisions to the Numogram",{exact:true})});
+  assert.equal(await layers.locator("section").count(),8);
+  assert.ok((await layers.locator('a[href*="youtube.com"][href*="&t="]').count())>=8);
+  await p.getByText("Corpus size, resolution and training length",{exact:true}).click();
+  assert.equal(await p.locator(".process-archive tbody tr").count(),4);
+  await p.getByText("Figure index",{exact:true}).click();
+  assert.equal(await p.locator(".process-archive details").filter({has:p.getByText("Figure index",{exact:true})}).locator("li").count(),54);
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("Escape");
   const names = new Set();
   for (let n=0; n<50; n++) {
     const index = (14+n)%50, record = source.plates[index];
@@ -88,18 +140,15 @@ try {
   await p.keyboard.press("Tab");
   await p.getByRole("button",{name:"Mute audio",exact:true}).click();
   assert.ok(await p.locator("audio").evaluate(el=>el.muted));
-  await p.goto(base+"/?modal=mllab");
-  await p.getByText("Eight revisions to the Numogram",{exact:true}).click();
-  assert.equal(await p.locator('.process-archive a[href*="youtube.com"]').count(),8);
   await p.close();
 
   const mobile = await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:1});
   watch(mobile);
   await mobile.goto(base);
   await ready(mobile);
-  await mobile.getByText("Swipe on the right",{exact:true}).waitFor();
   await capture(mobile,"intake-mobile");
   await mobile.getByRole("button",{name:"Enter the ward"}).tap();
+  await mobile.getByText("Swipe on the right",{exact:true}).filter({visible:true}).first().waitFor();
   await mobile.waitForSelector('[data-targeted="true"]');
   const touch = await mobile.context().newCDPSession(mobile);
   async function slide(x, y, dx, dy, hold = 0) {
@@ -136,7 +185,7 @@ try {
   await embedded.getByRole("heading",{name:"Field kit",exact:true}).waitFor();
   await embedded.close();
   assert.deepEqual(errors,[]);
-  console.log("Passed desktop entry, pointer lock and mouse look, gaze inspection, audio, all 50 names and addresses, alias lookup, passage change, kit and archive. Passed touch entry and inspection.");
+  console.log("Passed pointer-lock, fallback mouse look and touch entry. Verified 50 plates, 16 tapes, 16 utterances, original-photo slideshow, 50 inscriptions, alias lookup, diagram lock, eight timestamped revisions, eight reading slips, 54 figures and four training runs.");
 } finally {
   await browser.close();
 }

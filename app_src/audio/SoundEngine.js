@@ -1,5 +1,5 @@
 // Procedural Web Audio API Earcandy + Real-Time AudioLDM FFT Analyzer
-// Zero external UI sound assets; all micro-sounds synthesized cleanly on demand.
+import transportClickUrl from "./transport-click.wav?inline";
 
 const ZONE_FREQS = [
   110.0,  // 0: A2 (Plex abyss)
@@ -20,6 +20,10 @@ export class SoundEngine {
     this.analyser = null;
     this.mediaSource = null;
     this.audioEl = null;
+    // A 62 ms strike cut from the ward's own Zero-Gate Click & Archive Breath.
+    this.transportClick = new Audio(transportClickUrl);
+    this.transportClick.preload = "auto";
+    this.transportClick.volume = 0.33;
     this.muted = false;
     this.isPlaying = false;
     this.freqData = new Uint8Array(128);
@@ -68,6 +72,7 @@ export class SoundEngine {
   dispose() {
     this.listeners.abort();
     this.stopClip();
+    this.transportClick.pause();
     this.mediaSource?.disconnect();
     if (this.ctx && this.ctx.state !== "closed") this.ctx.close().catch(() => {});
   }
@@ -82,10 +87,17 @@ export class SoundEngine {
     } catch (_) {}
   }
 
+  playTransportClick() {
+    if (this.muted) return;
+    this.transportClick.currentTime = 0;
+    this.transportClick.play().catch(() => {});
+  }
+
   async playClip(src) {
     this.ensureContext();
     this.connectMediaGraph();
     if (!this.audioEl) return;
+    this.playTransportClick();
     if (this.audioEl.getAttribute("data-src") !== src) {
       this.audioEl.src = src;
       this.audioEl.setAttribute("data-src", src);
@@ -105,6 +117,7 @@ export class SoundEngine {
 
   toggleClip(src) {
     if (this.isPlaying && this.audioEl?.getAttribute("data-src") === src) {
+      this.playTransportClick();
       this.stopClip();
     } else {
       this.playClip(src);
@@ -113,15 +126,16 @@ export class SoundEngine {
 
   setMuted(flag) {
     this.muted = Boolean(flag);
+    this.transportClick.muted = this.muted;
     if(this.hum)this.hum.gain.setTargetAtTime(flag?0:.017,this.ctx.currentTime,.025);
     if (this.audioEl) this.audioEl.muted = this.muted;
   }
 
   // Soft crystalline watchmaker click on hover (throttled cleanly)
-  playHover(zone = 1) {
+  playHover(zone = 1, force = false) {
     if (this.muted) return;
     const nowMs = performance.now();
-    if (nowMs - this.lastHoverAt < 75) return;
+    if (!force && nowMs - this.lastHoverAt < 75) return;
     this.lastHoverAt = nowMs;
     const ctx = this.ensureContext();
     if (!ctx) return;

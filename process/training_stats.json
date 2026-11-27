@@ -5,7 +5,7 @@
   "dataset_size": 338,
   "batch_size": 32,
   "train_steps": 3500,
-  "approx_epochs": 350,
+  "approx_epochs": 331.4,
   "params_millions": 26.62,
   "training_seconds": 2023.2,
   "initial_loss_avg50": 0.8116,

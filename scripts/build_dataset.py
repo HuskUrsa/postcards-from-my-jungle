@@ -26,7 +26,7 @@ import numpy as np
 import requests
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
-ROOT = Path("/Users/samhoyek/Desktop/studio_local/08.university/postcards-from-my-jungle")
+ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "dataset_curated"
 IMG_DIR = OUT_DIR / "train"
 CACHE_DIR = ROOT / "dataset_raw"
@@ -35,7 +35,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 SESSION = requests.Session()
 SESSION.headers.update({
-    "User-Agent": "ConcordiaCART498AcademicBot/1.0 (https://concordia.ca; samhoyek05@gmail.com)"
+    "User-Agent": "CART498-Postcards/1.0 (educational image research)"
 })
 
 rng = random.Random(498)

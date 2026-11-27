@@ -5,14 +5,14 @@ Build canonical data/codex.json for CART 498 Assignment 5:
 
 All arithmetic (AQ, Synx, English Ordinal, digital reduction, triangular gates,
 basins, regions, Land 2025 AQ naming validation) is computed deterministically
-from Sam's verified numogram-instrument canonical records. Zero hallucinated math.
+from the numogram-instrument reference records.
 """
 
+import argparse
 import json
 from pathlib import Path
 
-ROOT = Path("/Users/samhoyek/Desktop/studio_local/08.university/postcards-from-my-jungle")
-NUMO_DATA = Path("/Users/samhoyek/Desktop/studio_local/06.design/websites_and_interfaces/numogram/numogram-instrument/src/data")
+ROOT = Path(__file__).resolve().parents[1]
 OUT_PATH = ROOT / "data" / "codex.json"
 OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
 
@@ -298,8 +298,11 @@ PUBLIC_FIGURES_SPEC = [
 
 
 def main():
-    raw_entities = json.loads((NUMO_DATA / "entities.json").read_text())["entities"]
-    raw_zones = json.loads((NUMO_DATA / "zones.json").read_text())["zones"]
+    parser = argparse.ArgumentParser(description="Rebuild the historical register from the Numogram Instrument source.")
+    parser.add_argument("data_directory", type=Path, help="Source directory containing entities.json and zones.json")
+    data_directory = parser.parse_args().data_directory
+    raw_entities = json.loads((data_directory / "entities.json").read_text())["entities"]
+    raw_zones = json.loads((data_directory / "zones.json").read_text())["zones"]
     zone_map = {z["zone"]: z for z in raw_zones}
 
     # Build xenoglossia with verified AQ & Synx

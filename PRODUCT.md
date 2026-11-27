@@ -1,4 +1,6 @@
-# PRODUCT.md — `0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫_pøstcаrds`
+# Early concept for the Decimal Labyrinth
+
+This brief records the first interface concept. [The flooded ward](DESIGN.md) documents the playable edition.
 
 - **Product:** Interactive 3D Decimal Labyrinth & Demonological Bestiary for Concordia CART 498 Assignment 5 (Fall 2026) by Sam Hoyek.
 - **Mode:** Experience (first viewport IS the living 3D world; the interface recedes into Cartier-restrained floating controls and tactile drawers).

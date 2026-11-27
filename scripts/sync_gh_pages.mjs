@@ -15,8 +15,11 @@ for (const dir of dirs) {
 for (const source of [
   "images", "sounds", "data", "process", "prompts",
   "image-generation.ipynb", "sound-generation.ipynb", "ATTRIBUTION.md",
+  "scripts/build_dataset.py", "scripts/compare_training.py", "scripts/train_ddpm.py",
+  "scripts/sample_best_50.py", "scripts/generate_sounds.py",
 ]) {
   fs.cpSync(path.join(root, source), path.join(dist, source), { recursive: true });
 }
-fs.copyFileSync(path.join(dist, "index.html"), path.join(root, "index.html"));
+for (const name of ["index.html", ".nojekyll"])
+  fs.copyFileSync(path.join(dist, name), path.join(root, name));
 console.log("Synced root index, assets, fonts, models and textures.");

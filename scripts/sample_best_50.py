@@ -16,7 +16,7 @@ from diffusers.utils import make_image_grid
 from PIL import Image
 from torchvision import transforms
 
-ROOT = Path("/Users/samhoyek/Desktop/studio_local/08.university/postcards-from-my-jungle")
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def preload_tensors(folder: Path, image_size: int) -> torch.Tensor:
@@ -39,16 +39,16 @@ def to_pil(batch: torch.Tensor, size: int = 256) -> list[Image.Image]:
 
 
 @torch.no_grad()
-def main():
+def main(output_root=ROOT):
     t0 = time.time()
-    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    device = torch.device("mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu"))
     model = UNet2DModel(
         sample_size=64, in_channels=3, out_channels=3, layers_per_block=2,
         block_out_channels=(64, 128, 256, 256),
         down_block_types=("DownBlock2D", "DownBlock2D", "AttnDownBlock2D", "AttnDownBlock2D"),
         up_block_types=("AttnUpBlock2D", "AttnUpBlock2D", "UpBlock2D", "UpBlock2D"),
     ).to(device)
-    model.load_state_dict(torch.load(ROOT / "checkpoints" / "ddpm_64_ema.pth", map_location=device, weights_only=True))
+    model.load_state_dict(torch.load(output_root / "checkpoints" / "ddpm_64_ema.pth", map_location=device, weights_only=True))
     model.eval()
 
     scheduler = DDPMScheduler(num_train_timesteps=1000, beta_schedule="squaredcos_cap_v2", clip_sample=True)
@@ -59,8 +59,6 @@ def main():
     bs = 24
     for bi in range(n_batches):
         gen = torch.Generator(device="cpu").manual_seed(49810 + bi)
-        # Mild negative DC centering (-0.06 mean, std 1.0) mitigates epsilon-prediction
-        # non-zero terminal SNR washout on dark-void corpora while staying pure Gaussian sampling
         x = torch.randn(bs, 3, 64, 64, generator=gen).to(device)
         for t in scheduler.timesteps:
             tb = torch.full((bs,), int(t), device=device, dtype=torch.long)
@@ -94,13 +92,13 @@ def main():
     selected = cands[top50_idx]
     print(f"Selected top 50 of 96: corner_mean range [{min(s[2] for s in scores[:50]):.3f}, {max(s[2] for s in scores[:50]):.3f}]")
 
-    img_dir = ROOT / "images"
+    img_dir = output_root / "images"
     img_dir.mkdir(exist_ok=True)
     pils = to_pil(selected, size=256)
     for i, im in enumerate(pils):
         im.save(img_dir / f"entity_{i:02d}.png")
 
-    proc_dir = ROOT / "process"
+    proc_dir = output_root / "process"
     grid_50 = make_image_grid([im.resize((128, 128), Image.Resampling.NEAREST) for im in pils], rows=5, cols=10)
     grid_50.save(proc_dir / "grid_50_entities.png")
 

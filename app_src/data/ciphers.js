@@ -40,6 +40,25 @@ export const GATES = [
   { from: 9, to: 9, value: 45 },
 ];
 
+export const FLOOR_ROUTES = [
+  ...CURRENTS.map(({ from, to, name }) => ({
+    id: from[0] === 5 ? "sink" : "current-" + from[0],
+    kind: "current",
+    from, to,
+    label: name.split(" (")[0],
+  })),
+  ...GATES.filter(g => g.from !== 0).map(({ from, to, value }) => ({
+    id: from === 4 ? "gate" : "gate-" + from,
+    kind: "gate",
+    from: [from], to, value,
+    label: "Gate " + value,
+  })),
+];
+
+export function floorRouteAt(kind, zone) {
+  return FLOOR_ROUTES.find(route => route.kind === kind && route.from.includes(zone));
+}
+
 // Canonical 2D coordinates from numogram-instrument/src/geometry.ts mapped into
 // a monumental navigable 3D architectural sanctuary (X, Y elevation strata, Z depth)
 const RAW_2D = {
@@ -68,8 +87,8 @@ export const ZONE_3D = Object.fromEntries(
 
 export const BASIN_META = {
   0: { id: "zero", label: "{0} → 0", color: "#8e93a8" },
-  8: { id: "plex", label: "{8,9} → 9", color: "#d62828" },
-  9: { id: "plex", label: "{8,9} → 9", color: "#d62828" },
+  8: { id: "plex", label: "{8,9} → 9", color: "#a68ba4" },
+  9: { id: "plex", label: "{8,9} → 9", color: "#a68ba4" },
   1: { id: "unity", label: "{1,4,7} → 1", color: "#d4af68" },
   4: { id: "unity", label: "{1,4,7} → 1", color: "#d4af68" },
   7: { id: "unity", label: "{1,4,7} → 1", color: "#d4af68" },

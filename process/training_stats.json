@@ -1,0 +1,25 @@
+{
+  "device": "mps",
+  "bf16": true,
+  "image_size": 64,
+  "dataset_size": 338,
+  "batch_size": 32,
+  "train_steps": 3500,
+  "approx_epochs": 350,
+  "params_millions": 26.62,
+  "training_seconds": 2023.2,
+  "initial_loss_avg50": 0.8116,
+  "final_loss_avg100": 0.0181,
+  "ddim_steps": 100,
+  "preview_marks": [
+    250,
+    750,
+    1500,
+    2500,
+    3500
+  ],
+  "nearest_neighbor_l2_mean": 33.77,
+  "nearest_neighbor_l2_min": 26.263,
+  "sampler": "DDPMScheduler (1000 exact reverse steps; top 50 of 96 selected for dark-void convergence)",
+  "ddpm_sampling_steps": 1000
+}

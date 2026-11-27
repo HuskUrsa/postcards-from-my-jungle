@@ -10,7 +10,7 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use((req, _res, next) => {
           if (
-            /^\/(?:images\/entity_\d\d\.png|sounds\/sound_\d\d\.wav|data\/codex\.json|process\/[\w-]+\.(?:json|png|jpg))(?:\?|$)/.test(
+            /^\/(?:images\/entity_\d\d\.png|sounds\/sound_\d\d\.wav|data\/codex\.json|(?:image|sound)-generation\.ipynb|prompts\/language_prompt\.md|ATTRIBUTION\.md|process\/[\w-]+\.(?:json|png|jpg))(?:\?|$)/.test(
               req.url,
             )
           ) {

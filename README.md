@@ -2,7 +2,7 @@
 
 **CART 498: Generative Artificial Intelligence (Fall 2026) · Assignment 5 · Sam Hoyek**
 
-This project reframes the fictional GenAI jungle as an interactive 3D Three.js and custom GLSL Decimal Labyrinth housing 50 diffusion entities: the 45 canonical CCRU Pandemonium zone-pair demons (`Mesh-00` to `Mesh-44`) plus 5 Syzygy Apexes (`9::0`, `8::1`, `7::2`, `6::3`, `5::4`). Each entity separates historical 1999 CCRU canon from Nick Land's eight 2025 revisions and links latent-space summoning to *Machine Decision Is Not Final* (2025) and *How to Summon AI Demons with LLMs* (2025).
+This project reframes the fictional GenAI jungle as an interactive 3D Three.js and custom GLSL Decimal Labyrinth housing 50 diffusion entities: the 45 canonical CCRU Pandemonium zone-pair demons (`Mesh-00` to `Mesh-44`) plus 5 Syzygy Apexes (`9::0`, `8::1`, `7::2`, `6::3`, `5::4`). The register pairs new address-bound names with historical aliases. The [process archive](./index.html?modal=mllab) documents training and links the work to *Machine Decision Is Not Final* (2025) and *How to Summon AI Demons with LLMs* (2025).
 
 ## Training Strategy and Generation
 
@@ -16,7 +16,7 @@ Image detail would improve at 128x128 with 1,000+ plates, zero terminal SNR (`v_
 
 ## AI Tools Used
 
-Codex built the flooded ward in Blender and Three.js. Drag to look, use 1–3 to change rooms, and press G for the plates.
+Codex built the flooded ward in Blender and Three.js. Enter the ward, walk with WASD, aim at a glow and press E to inspect.
 
 - **Google Antigravity / Gemini agent in T3 Code (paid):** Dataset/training code, structured xenoglossia, notebooks, Three.js/GLSL 3D world, and Motion UI.
 - **AudioLDM (`cvssp/audioldm-s-full-v2`, free):** 16 audio clips.

@@ -42,6 +42,13 @@ export function ashMaterial(index, center, radius, common) {
       radius: { value: radius },
       steps: { value: 16 },
       presence: { value: 1 },
+      attention: { value: 0 },
+      face: {
+        value:
+          index === 14
+            ? new T.Vector3(0.57, 0, 0.82).normalize()
+            : new T.Vector3(0, 0, 1),
+      },
     },
     glslVersion: T.GLSL3,
     transparent: true,
@@ -58,8 +65,8 @@ export function ashMaterial(index, center, radius, common) {
       uniform sampler2DArray plates;
       uniform sampler2D sceneDepth;
       uniform vec2 viewport;
-      uniform float layer,radius,time,densityMod,presence;
-      uniform vec3 center;
+      uniform float layer,radius,time,densityMod,presence,attention;
+      uniform vec3 center,face;
       uniform int steps;
       in vec3 world;
       out vec4 radiance;
@@ -78,29 +85,42 @@ export function ashMaterial(index, center, radius, common) {
         float eyeZ=.04*65./(65.-dep*(65.-.04));
         farT=min(farT,eyeZ/(-((viewMatrix*vec4(rd,0.)).z)*radius));
         if(farT<=nearT)discard;
+        vec3 across=vec3(face.z,0.,-face.x);
+        float incidence=dot(rd,face);
+        float filmT=abs(incidence)>.001 ? -dot(ro,face)/incidence : -1.;
+        vec3 filmPoint=ro+rd*filmT;
+        vec2 filmXY=vec2(dot(filmPoint,across),filmPoint.y);
+        float filmAlpha=(1.-smoothstep(.72,1.015,length(filmXY)))*
+                        smoothstep(.02,.20,abs(incidence))*mix(.90,.99,attention);
+        vec3 filmInk=texture(plates,vec3(clamp(.5+.49*filmXY,.008,.992),layer)).rgb;
         float ds=(farT-nearT)/float(steps);
         vec4 accum=vec4(0.);
         for(int i=0;i<40;i++){
-          if(i>=steps || accum.a>.986)break;
-          vec3 p=ro+rd*(nearT+(float(i)+.5)*ds);float r=length(p);
+          if(i>=steps || accum.a>.997)break;
+          float entry=nearT+float(i)*ds;
+          vec3 p=ro+rd*(entry+.5*ds);float r=length(p);
           vec3 q=p*4.1+vec3(layer*.71,time*.045,layer*.23);
           float cloud=.68*noise3(q)+.32*noise3(q*2.17);
-          vec2 uv=.5+(p.xy+vec2(.12*p.z*p.z,.07*p.z)+.11*(cloud-.5))*.52;
+          float depth=dot(p,face);
+          vec2 xy=vec2(dot(p,across),p.y);
+          vec2 uv=.5+(xy+vec2(.08*depth*depth,.055*depth)+.05*(cloud-.5))*.49;
           vec3 ink=texture(plates,vec3(clamp(uv,.008,.992),layer)).rgb;
-          float lum=dot(ink,vec3(.299,.587,.114));
-          float socket=clamp((lum-.046)*1.42,0.,1.);
-          float core=exp(-10.7*pow(p.z-.085*sin(p.y*4.)-.17*sqrt(lum),2.));
+          float core=exp(-16.*pow(depth-.13*sin(p.y*4.),2.));
           float edge=1.-smoothstep(.61,1.165,r);
           float curl=cloud+.20*noise3(q*4.08);
           float thread=pow(max(0.,1.-abs(curl-.59)*12.),4.);
           float shell=smoothstep(.4,.88,r)*pow(max(0.,1.-abs(r-.82-.27*(curl-.6))*12.),2.);
-          float density=(core*(.20+6.2*sqrt(socket))+(thread*.72+.37*shell)*(1.-.5*core))*edge*densityMod*presence;
+          float rim=attention*(1.-smoothstep(.025,.14,abs(r-.97+.12*(cloud-.5))));
+          float density=(.44*core+.82*thread+.51*shell+.52*rim)*edge*densityMod*presence;
           float a=1.-exp(-density*ds);
-          float facing=.38+.62*clamp(dot(normalize(p+vec3(.04)),normalize(vec3(-.65,.74,.61)))*.5+.5,0.,1.);
-          vec3 albedo=pow(max(ink-vec3(.018),vec3(0.)),vec3(1.27));
-          vec3 ash=vec3(.17,.12,.112)*(thread+.28*shell)*(.38+curl);
-          vec3 emission=(albedo*.67*core+ash)*facing;
-          accum+=vec4(emission*a,a)*(1.-accum.a);
+          vec3 ash=ink*.57*core+vec3(.18,.14,.13)*(thread+.44*shell)*(.38+curl);
+          ash+=attention*vec3(1.36,.68,.34)*(.6*shell+.15*thread)+rim*vec3(1.28,.55,.21);
+          accum+=vec4(ash*a,a)*(1.-accum.a);
+          if(filmT>=entry && filmT<entry+ds){
+            float opacity=filmAlpha*mix(.76,1.,presence);
+            vec3 printColor=filmInk*mix(1.05,1.32,attention);
+            accum+=vec4(printColor*opacity,opacity)*(1.-accum.a);
+          }
         }
         radiance=accum;
       }`,

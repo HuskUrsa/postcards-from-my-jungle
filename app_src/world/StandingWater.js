@@ -3,8 +3,8 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 
 export function standingWater(surface, roughness) {
   const reflection = new Reflector(new T.PlaneGeometry(10, 26), {
-    textureWidth: 640,
-    textureHeight: 480,
+    textureWidth: 448,
+    textureHeight: 336,
     multisample: 0,
     clipBias: 0.002,
     shader: {
@@ -40,12 +40,9 @@ export function standingWater(surface, roughness) {
   reflection.material.uniforms.stone.value = surface;
   reflection.material.uniforms.heightMap.value = roughness;
   const update = reflection.onBeforeRender.bind(reflection);
-  let last = -Infinity;
   reflection.onBeforeRender = (r, scene, camera, ...rest) => {
     const now = performance.now();
     reflection.material.uniforms.time.value = now * 0.001;
-    if (now - last < 140) return;
-    last = now;
     update(r, scene, camera, ...rest);
   };
   return reflection;

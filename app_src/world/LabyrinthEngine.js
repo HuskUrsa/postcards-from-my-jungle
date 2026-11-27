@@ -2,16 +2,73 @@ import { standingWater } from "./StandingWater.js";
 import { computeBoundsTree, acceleratedRaycast } from "three-mesh-bvh";
 import * as T from "three";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import dracoJs from "three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url";
+import dracoWasm from "three/addons/libs/draco/gltf/draco_decoder.wasm?url";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { ZONE_3D, BASIN_META, HEX_ORDER } from "../data/ciphers.js";
+import { WardCollision, EYE_HEIGHT } from "./WardCollision.js";
 import { WardCamera } from "./WardCamera.js";
 import { ashMaterial, loadPlates } from "./AshVolume.js";
 import { Optics } from "./Optics.js";
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const well = (n) => V(ZONE_3D[n][0] * 0.39, 0.04, ZONE_3D[n][2] * 0.39);
+// Standing positions on the entrance-connected floor, indexed by plate.
+// scripts/verify_ward_routes.mjs walks the collision mesh and checks each sightline.
+const inspectionSpots = [
+  [-2.92, 3.98],
+  [3.08, 4.7],
+  [1.64, -1.54],
+  [3.8, 4.94],
+  [-1, -11.38],
+  [0.92, -4.42],
+  [-3.64, 6.38],
+  [-3.16, -0.1],
+  [1.88, -0.82],
+  [-2.2, -2.5],
+  [-3.16, 0.86],
+  [1.16, -9.46],
+  [-1, -2.02],
+  [-1.48, -2.5],
+  [-0.76, 3.02],
+  [0.68, -0.82],
+  [-2.44, 1.34],
+  [1.16, -2.98],
+  [-0.76, -7.54],
+  [-1.72, -0.1],
+  [-1.96, -3.94],
+  [3.8, 5.42],
+  [-2.92, 1.82],
+  [2.36, -2.98],
+  [0.92, -1.54],
+  [0.68, -14.5],
+  [2.12, -1.78],
+  [1.4, -1.3],
+  [-3.16, 4.22],
+  [2.84, 3.98],
+  [-3.16, 1.34],
+  [0.2, -0.34],
+  [-0.52, -12.58],
+  [2.84, 0.86],
+  [-3.4, 1.1],
+  [2.36, 2.78],
+  [-3.4, 5.42],
+  [3.8, 5.18],
+  [-2.44, 2.06],
+  [0.92, -10.42],
+  [-3.16, 4.22],
+  [2.6, 1.82],
+  [1.16, -0.82],
+  [2.12, 2.78],
+  [-4.6, 3.26],
+  [4.52, 7.58],
+  [-0.76, -8.26],
+  [1.64, -1.54],
+  [-1.48, -2.5],
+  [-2.2, -2.5],
+];
 const textures = [
   "plaster_stone_wall_02",
   "medieval_blocks_03",
@@ -111,8 +168,9 @@ export class LabyrinthEngine {
     this.r.autoClear = false;
     this.r.domElement.setAttribute(
       "aria-label",
-      "Flooded ward. Drag to look. WASD to walk.",
+      "Flooded ward. Move with WASD, turn with the mouse or arrow keys. Inspect a light with E.",
     );
+    this.r.domElement.tabIndex = 0;
     container.append(this.r.domElement);
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = T.PCFShadowMap;
@@ -138,14 +196,6 @@ export class LabyrinthEngine {
     container.append(this.leader);
     this.leader.onclick = () =>
       this.cb.onSelectDemon(this.highlight ?? this.active);
-    this.r.domElement.onpointermove = (e) => {
-      if (e.buttons || this.rig.locked) return;
-      this.pointer = { clientX: e.clientX, clientY: e.clientY };
-    };
-    this.r.domElement.onpointerleave = () => {
-      this.pointer = null;
-      this.highlight = null;
-    };
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
     this.resize();
@@ -198,37 +248,6 @@ export class LabyrinthEngine {
     this.torch.shadow.bias = -0.0006;
     this.scene.add(this.torch, this.torch.target);
     this.aim = V(0, 0, -1);
-    const count = 390,
-      pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.39996,
-        z = ((i + 0.5) / count) * 4.9,
-        r = (0.09 + z * 0.3) * Math.sqrt((i * 0.38197) % 1);
-      pos.set([r * Math.cos(a), r * Math.sin(a), -z], i * 3);
-    }
-    const dust = new T.BufferGeometry();
-    dust.setAttribute("position", new T.BufferAttribute(pos, 3));
-    this.dust = new T.Points(
-      dust,
-      new T.PointsMaterial({
-        color: 0xc8b8a0,
-        size: 0.005,
-        opacity: 0.17,
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    this.dust.material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <logdepthbuf_vertex>",
-        "gl_PointSize=min(gl_PointSize,2.8);\n#include <logdepthbuf_vertex>",
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <alphamap_fragment>",
-        "#include <alphamap_fragment>\ndiffuseColor.a*=1.-smoothstep(.07,.5,length(gl_PointCoord-.5));",
-      );
-    };
-    this.scene.add(this.dust);
   }
   buildStencils() {
     const create = (p, r, col) => {
@@ -282,6 +301,9 @@ export class LabyrinthEngine {
         );
       }
       if (i === 14) pos.set(-1.55, 1.53, 0.92);
+      // Stand clear of the bed frame and the granite pier without moving either scan.
+      if (i === 41) pos.set(2.7, 1.32, 0.58);
+      if (i === 47) pos.set(2.25, 1.08, -2.74);
       const radius =
         i === 14
           ? 0.64
@@ -337,7 +359,10 @@ export class LabyrinthEngine {
   async load() {
     const tex = new T.TextureLoader();
     const read = (s) => tex.loadAsync("./textures/" + s);
-    const draco = new DRACOLoader();
+    const draco = new DRACOLoader().setDecoderPath({
+      js: dracoJs,
+      wasm: dracoWasm,
+    });
     const loader = new GLTFLoader().setDRACOLoader(draco);
     const [gl, environment, atlases, maps, plates, body, handset] =
       await Promise.all([
@@ -395,7 +420,7 @@ export class LabyrinthEngine {
       if (!o.isMesh) return;
       o.castShadow = o.receiveShadow = true;
       if (!o.geometry.boundsTree)
-        computeBoundsTree.call(o.geometry, { maxLeafSize: 12 });
+        computeBoundsTree.call(o.geometry, { targetLeafSize: 12 });
       o.raycast = acceleratedRaycast;
       const m = o.material,
         n = textures.findIndex((k) => m.name.startsWith(k));
@@ -464,43 +489,18 @@ export class LabyrinthEngine {
     });
     this.world = gl.scene;
     this.scene.add(gl.scene);
-    // Capture the finished static room once for local reflections on standing water.
-    const cube = new T.WebGLCubeRenderTarget(256, {
-      type: T.HalfFloatType,
-      generateMipmaps: true,
-      minFilter: T.LinearMipmapLinearFilter,
-    });
-    const probe = new T.CubeCamera(0.08, 44, cube);
-    probe.position.set(0, 0.5, -1.3);
-    this.torch.visible = this.dust.visible = false;
-    probe.update(this.r, this.scene);
-    this.torch.visible = this.dust.visible = true;
     this.water = standingWater(maps[3][0], maps[3][2]);
     this.scene.add(this.water);
-    this.rig.blocked = (a, b) => {
-      const diff = b.clone().sub(a),
-        len = diff.length();
-      if (len < 1e-6) return false;
-      this.ray.set(a, diff.divideScalar(len));
-      this.ray.far = len + 0.18;
-      const hits = this.ray.intersectObject(this.world, true);
-      this.ray.far = Infinity;
-      return hits.length > 0;
-    };
+    this.rig.collision = new WardCollision(this.world);
+    this.rig.inspectionPoint = (pos, radius, angle) =>
+      this.inspectionPoint(pos, radius, angle);
+    if (this.pendingFocus != null) this.focusDemon(this.pendingFocus);
     this.handset = handset.scene;
     this.scene.add(this.handset);
     this.handset.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = false;
         o.receiveShadow = false;
-      }
-    });
-    this.probe = cube;
-    gl.scene.traverse((o) => {
-      if (o.isMesh && o.material.name.startsWith("cobblestone_floor")) {
-        o.material.envMap = cube.texture;
-        o.material.envMapIntensity = 1.7;
-        o.material.needsUpdate = true;
       }
     });
     this.common.plates.value = plates;
@@ -532,22 +532,37 @@ export class LabyrinthEngine {
   unlockKatak() {
     this.sink.visible = this.gate.visible = true;
   }
-  focusDemon(i, { snap = false, glide = true } = {}) {
+  inspectionPoint(pos, radius, angle = 0) {
+    const index = this.orbs.findIndex((orb) => orb.position === pos);
+    // The two oblique archival views share the same collision and reachability audit.
+    let spot = inspectionSpots[index];
+    if (index === 14 && angle === Math.PI / 4) spot = [0.034, 2.504];
+    if (index === 14 && angle === Math.PI / 2) spot = [0.69, 0.92];
+    return V(spot[0], EYE_HEIGHT, spot[1]);
+  }
+  focusDemon(i, { fromGaze = false } = {}) {
     this.active = i;
     this.encountered.add(i);
+    if (fromGaze) return;
+    if (!this.rig.collision) {
+      this.pendingFocus = i;
+      return;
+    }
+    this.pendingFocus = null;
     const obj = this.orbs[i];
-    this.rig.focus(obj.position, obj.scale.x, 0, snap || !glide);
+    this.rig.focus(obj.position, obj.scale.x);
   }
   pick(e) {
-    if (this.rig.locked) return;
-    const bounds = this.r.domElement.getBoundingClientRect();
-    this.ray.setFromCamera(
-      new T.Vector2(
+    if (this.rig.paused || !this.loaded) return;
+    const aim = new T.Vector2();
+    if (e) {
+      const bounds = this.r.domElement.getBoundingClientRect();
+      aim.set(
         ((e.clientX - bounds.left) / bounds.width) * 2 - 1,
         1 - ((e.clientY - bounds.top) / bounds.height) * 2,
-      ),
-      this.camera,
-    );
+      );
+    }
+    this.ray.setFromCamera(aim, this.camera);
     const idx = this.firstOrbOnRay();
     if (idx != null) this.cb.onSelectDemon(idx);
   }
@@ -562,7 +577,7 @@ export class LabyrinthEngine {
       const perp = delta.lengthSq() - along * along;
       if (perp < radius * radius)
         hits.push([
-          along - Math.sqrt(radius * radius - perp),
+          Math.max(0, along - Math.sqrt(radius * radius - perp)),
           o.userData.index,
         ]);
     }
@@ -575,47 +590,19 @@ export class LabyrinthEngine {
     return blocked ? null : hits[0][1];
   }
   updateLeader() {
-    this.highlight = null;
-    if (
-      this.pointer &&
-      !this.rig.drag &&
-      !this.rig.locked &&
-      !this.rig.reading
-    ) {
-      const bounds = this.r.domElement.getBoundingClientRect();
-      this.ray.setFromCamera(
-        new T.Vector2(
-          ((this.pointer.clientX - bounds.left) / bounds.width) * 2 - 1,
-          1 - ((this.pointer.clientY - bounds.top) / bounds.height) * 2,
-        ),
-        this.camera,
-      );
-      this.highlight = this.firstOrbOnRay();
+    let highlight = null;
+    if (!this.rig.paused) {
+      this.ray.setFromCamera(new T.Vector2(), this.camera);
+      highlight = this.firstOrbOnRay();
     }
-    const index = this.highlight ?? this.active;
-    const o = this.orbs[index],
-      p = o.position.clone(),
-      ndc = p.clone().project(this.camera);
-    let visible =
-      !this.rig.reading &&
-      !this.rig.locked &&
-      ndc.z < 1 &&
-      ndc.z > -1 &&
-      Math.abs(ndc.x) < 0.88 &&
-      Math.abs(ndc.y) < 0.81;
-    if (visible) {
-      const eye = this.camera.position;
-      this.ray.set(eye, p.clone().sub(eye).normalize());
-      this.ray.far = eye.distanceTo(p) - o.scale.x * 0.63;
-      visible = !this.ray.intersectObject(this.world, true).length;
-      this.ray.far = Infinity;
-    }
+    if (this.highlight === highlight) return;
+    this.highlight = highlight;
+    const visible = this.highlight != null;
+    this.host.dataset.targeted = String(visible);
     this.leader.hidden = !visible;
     if (!visible) return;
-    const plate = this.codex.plates[index];
-    this.leader.textContent = plate.plateCode + " / " + plate.name;
-    this.leader.style.left = (ndc.x * 0.5 + 0.5) * 100 + "%";
-    this.leader.style.top = (0.5 - ndc.y * 0.5) * 100 + "%";
+    const plate = this.codex.plates[this.highlight];
+    this.leader.textContent = plate.name + " · Inspect";
   }
   frame(ms) {
     const dt = Math.min(0.05, Math.max(0, (ms - (this.last ?? ms)) / 1000));
@@ -624,14 +611,7 @@ export class LabyrinthEngine {
     this.rig.tick(dt, this.clock);
     const forward = this.camera.getWorldDirection(V()),
       eye = this.camera.position;
-    this.aim
-      .lerp(
-        forward,
-        this.rig.locked || this.rig.reading || this.rig.reduced
-          ? 1
-          : 1 - Math.exp((-Math.LN2 * dt) / 0.065),
-      )
-      .normalize();
+    this.aim.copy(forward);
     const grip = V(this.camera.aspect < 0.85 ? -0.117 : -0.218, -0.184, -0.175)
       .applyQuaternion(this.camera.quaternion)
       .add(eye);
@@ -639,6 +619,20 @@ export class LabyrinthEngine {
       .clone()
       .add(V(0.15, 0.105, 0).applyQuaternion(this.camera.quaternion))
       .normalize();
+    // Draw the wrist back when the lamp nose approaches masonry.
+    if (this.loaded && !this.rig.paused) {
+      const nose = grip.clone().addScaledVector(barrel, 0.39);
+      const extension = nose.clone().sub(eye);
+      this.ray.set(eye, extension.clone().normalize());
+      this.ray.far = extension.length() + 0.04;
+      const hit = this.ray.intersectObject(this.world, true)[0];
+      if (hit)
+        grip.addScaledVector(
+          this.ray.ray.direction,
+          hit.distance - this.ray.far,
+        );
+      this.ray.far = Infinity;
+    }
     if (this.handset) {
       this.handset.visible = !this.rig.reading && !this.rig.locked;
       this.handset.position.copy(grip);
@@ -646,21 +640,27 @@ export class LabyrinthEngine {
     }
     this.torch.position.copy(grip).addScaledVector(barrel, 0.295);
     this.torch.target.position.copy(this.torch.position).add(this.aim);
-    this.dust.position.copy(this.torch.position);
-    this.dust.quaternion.setFromUnitVectors(V(0, 0, -1), this.aim);
     if (!this.loaded) return;
     const t = this.clock;
     this.common.time.value = t;
     this.common.densityMod.value = 1 + 0.05 * this.sound.getAudioBands().peak;
+    this.updateLeader();
     for (const o of this.orbs) {
       const d = o.position.distanceTo(eye);
+      const gazed = o.userData.index === this.highlight;
+      o.material.uniforms.attention.value = T.MathUtils.damp(
+        o.material.uniforms.attention.value,
+        Number(gazed),
+        10,
+        dt,
+      );
       o.material.uniforms.steps.value =
-        o.userData.index === this.active ? 40 : d < 5 ? 16 : 6;
+        gazed || o.userData.index === this.active ? 32 : d < 5 ? 18 : 8;
       o.renderOrder = -Math.round(d * 1000);
       o.material.uniforms.presence.value =
-        o.userData.index === this.active
+        gazed || o.userData.index === this.active
           ? 1
-          : Math.max(0.065, 0.66 * Math.exp(-0.46 * Math.max(0, d - 1.1)));
+          : Math.max(0.28, 0.86 * Math.exp(-0.23 * Math.max(0, d - 1.1)));
     }
     this.pool[0].position.copy(this.orbs[this.active].position);
     this.pool[1].position.copy(this.orbs[(this.active + 1) % 50].position);
@@ -681,10 +681,6 @@ export class LabyrinthEngine {
     this.lamps[0].intensity = this.axsys
       ? 0.12 + 1.8 * Math.pow(Math.sin(t * 2.4), 12)
       : 9.5;
-    if (!this.lastPin || ms - this.lastPin > 140) {
-      this.updateLeader();
-      this.lastPin = ms;
-    }
     this.optics.draw(
       this.scene,
       this.volumes,
@@ -705,7 +701,6 @@ export class LabyrinthEngine {
     disposeTree(this.volumes);
     this.extraTextures?.forEach((t) => t.dispose());
     this.water?.getRenderTarget().dispose();
-    this.probe?.dispose();
     this.r.dispose();
     this.r.domElement.remove();
     this.leader.remove();

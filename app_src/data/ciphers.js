@@ -1,6 +1,3 @@
-// Deterministic CCRU / Nick Land 2025 Arithmetic, 3D Canonical Numogram Geometry,
-// Plain-English Glossary, and Hidden Easter Egg Intercepts.
-
 export const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 export const AQ_MAP = Object.fromEntries([..."0123456789" + ALPHABET].map((c, i) => [c, i]));
 export const ORD_MAP = Object.fromEntries([...ALPHABET].map((c, i) => [c, i + 1]));
@@ -25,7 +22,7 @@ export const HEX_ORDER = [1, 2, 4, 8, 7, 5]; // Reduced powers of 2 (Iron Law of
 export const CURRENTS = [
   { from: [8, 1], to: 7, name: "Surge (8−1=7)" },
   { from: [7, 2], to: 5, name: "Hold (7−2=5)" },
-  { from: [5, 4], to: 1, name: "Sink / Katak (5−4=1)" },
+  { from: [5, 4], to: 1, name: "Sink (5−4=1)" },
   { from: [6, 3], to: 3, name: "Warp Loop (6−3=3)" },
   { from: [9, 0], to: 9, name: "Plex Loop (9−0=9)" },
 ];
@@ -115,96 +112,86 @@ export function regionOf(z) {
 
 export function plainEnglishSummary(plate) {
   const [a, b] = plate.zones;
-  if (plate.kind === "syzygy_apex") {
-    const diff = a - b;
-    return `One of the five nine-sum twin pairs (${a} + ${b} = 9). Subtracting the pair projects a primary current to Zone ${diff}.`;
-  }
-  const rA = regionOf(a);
-  const rB = regionOf(b);
-  if (rA === rB && rA === "Torque") {
-    return `Lives inside the central Time-Circuit (Torque), spanning Zone ${a} and Zone ${b}. A cyclic entity inside the core 6-digit loop.`;
-  }
-  if (rA === "Warp" || rB === "Warp") {
-    if (rA === "Plex" || rB === "Plex") {
-      return `Spans the impossible chasm between Warp (${a === 3 || a === 6 ? a : b}) and Plex (${a === 9 || a === 0 ? a : b}), unreachable through basic directed Numogram arrows.`;
-    }
-    return `Touches the elevated outer Warp (Zone 3 or 6), where paths enter from the center and never return.`;
-  }
-  if (rA === "Plex" || rB === "Plex") {
-    return `Anchored in the deep outer Plex (Zone 9 or 0): the abyssal threshold beyond the central time-circuit.`;
-  }
-  return `Canonical CCRU entity bridging Zone ${a} and Zone ${b} in the Decimal Labyrinth.`;
+  if (plate.kind === "syzygy_apex")
+    return `The two poles add to nine. Open both contacts and the current drains to Zone ${a - b}.`;
+  const poles = [regionOf(a), regionOf(b)];
+  if (poles.includes("Warp") && poles.includes("Plex"))
+    return "One pole registers in Warp. The other registers in Plex. No current crosses the gap between them.";
+  if (poles.includes("Warp"))
+    return "The upper contact opens onto Warp. The current enters the little circuit between Six and Three and stays there.";
+  if (poles.includes("Plex"))
+    return "One lead runs beneath the ward to Plex. At this depth the returning signal sounds like the outgoing one.";
+  return `Both leads are live inside Torque. The pulse crosses Zone ${a}, then Zone ${b}, on the central time circuit.`;
 }
 
-// Hidden Easter Eggs & Public-Figure Qianliyan Intercepts
 export function detectEasterEgg(raw, aqTotal, synxTotal) {
   const input = (raw || "").trim().toLowerCase();
   const aliases = { nietzsche: "friedrich nietzsche", bataille: "georges bataille" };
   const norm = Object.hasOwn(aliases, input) ? aliases[input] : input;
-  if (norm === "axsys" || norm === "axsys-crash" || norm === "axsys crash") {
+  if (/^axsys(?:[ -]crash)?$/.test(norm)) {
     return {
       type: "axsys",
-      badge: "AXSYS TIME-LAG BREACH",
-      line: "Pure delay collapses into the black-hole of artificial self. The work bulb gutters.",
+      badge: "AXSYS / OPEN CONTACT",
+      line: "The bulb goes out. Its reflection stays on a little longer.",
       triggerAxsys: true,
     };
   }
   if (aqTotal === 666) {
     return {
       type: "beast666",
-      badge: "BEAST PULSE · AQ 666",
-      line: "Canonical CCRU/Land 666 sum verified deterministically. Sanctuary overdrive pulse triggered.",
+      badge: "BEAST PULSE / 666",
+      line: "Three knocks travel up the conduit. Something knocks back from inside the meter.",
       triggerPulse: "crimson",
     };
   }
   if (synxTotal === 1890) {
     return {
       type: "synx1890",
-      badge: "SYNX 1890 · DESCENT ROUTE 1-8-9-0",
-      line: "Verified Luís Gonçalves Synx match (separate from AQ). Illuminating Zone 1 → 8 → 9 → 0.",
+      badge: "SYNX / 1890",
+      line: "Trace the lit contacts in order. One. Eight. Nine. Zero.",
       triggerPulse: "gold",
     };
   }
   if (aqTotal === 360) {
     return {
       type: "circle360",
-      badge: "360° SYZYGY TOTAL (90+81+72+63+54)",
-      line: "Exact match to the five decimal syzygy addresses (Torque 207 + Outer 153 = 360).",
+      badge: "CLOSED CIRCUIT / 360",
+      line: "All five twin contacts draw current. The needle makes one full turn.",
       triggerPulse: "gold",
     };
   }
   if (norm !== "nick land" && (aqTotal === 333 || synxTotal === 333)) {
     return {
       type: "choronzon333",
-      badge: "333 RESONANCE LOCK",
-      line: `${aqTotal === 333 ? "AQ 333" : "Synx 333"} verified. Selection and cipher definition remain explicit.`,
+      badge: "RESONANCE LOCK / 333",
+      line: `The ${aqTotal === 333 ? "AQ" : "Synx"} needle catches at 333. The other dial keeps spinning.`,
       triggerPulse: "crimson",
     };
   }
 
-  const cameos = {
-    "john cena": "QIANLIYAN SENSOR LOG: OPTICAL SILHOUETTE UNDETECTED // AQ 142 STILL PRESENT IN ZONE 9::6.",
-    "gordon ramsay": "THERMAL INTERCEPT: EXTREME HEAT SPIKE IN CENTRAL TORQUE // AQ 258 · SYNX 1401.",
-    "michael jackson": "AUDIO-MOTOR ANOMALY: ANTI-GRAVITY LEAN DETECTED AT MESH-00 THRESHOLD // AQ 250.",
-    "kurt cobain": "DISTORTION RESIDUE: FEEDBACK LOOP ENTERING ZONE 3::1 // AQ 204 · SYNX 798.",
-    "tupac shakur": "ARCHIVE TRANSMISSION: SIGNAL PERSISTS PAST TEMPORAL CUT // AQ 238 · SYNX 1082.",
-    "tupac": "VARIANT CHECK: DROPPING SURNAME SHIFTS TOTAL (LAND 2025 WORDING RULE).",
-    "kim kardashian": "HYPERSTITION INDEX: IMAGE CIRCULATION EXCEEDS PHYSICAL MASS // AQ 236 -> UTTUNUL 9::0.",
-    "sasha grey": "INTERFACE BREACH: RECORDING MEDIUM RECURSION IN ZONE 8::6 // AQ 184.",
-    "nick land": "AUTHORITY OVERRIDE: SYNX 333 / AQ 140. CHECK 2025 OBJECTIONS TAB FOR SELF-REVISIONS.",
-    "arca": "SOMATIC SIGNAL: MUTATING VOCAL FORMANT DETECTED IN LATENT FIELD.",
-    "rick owens": "ARCHITECTURAL MATCH: MONOLITHIC OBSIDIAN PROPORTIONS CONFIRMED.",
-    "friedrich nietzsche": "HAMMER RESONANCE: KILL IT WITH HAMMERS. REVALUATION PROTOCOL ACTIVE.",
-    "georges bataille": "SOLAR ANUS / THIRST FOR ANNIHILATION. EXCESS ENERGY OVERFLOWING.",
-    "sam hoyek": "CREATOR SIGNATURE INTERCEPTED: WELCOME BACK TO YOUR OWN LABYRINTH.",
-    "gabriel": "INSTRUCTOR DETECTED: PRESS [L] FOR FULL DDPM-1000 & MEMORIZATION AUDIT.",
+  const transmissions = {
+    "john cena": "The pressure pad records a full body. On the image plate the doorway is empty.",
+    "gordon ramsay": "The enamel blisters around the probe. Someone has chalked a temperature on the tiles.",
+    "michael jackson": "The heel marks stop several inches short of the wall. The toe marks continue up it.",
+    "kurt cobain": "String feedback leaks through the socket marked 3::1.",
+    "tupac shakur": "The tape runs off its spool. The voice carries on under the desk.",
+    "tupac": "The surname has rubbed off the label. The receiver opens on a different bed.",
+    "kim kardashian": "One body crosses the pressure plate. The contact printer issues a second exposure, then a third.",
+    "sasha grey": "On the tape, a hand threads this tape through the heads.",
+    "nick land": "333 on the Synx dial. Under the glass a second hand scratches 140.",
+    "arca": "The vowels change shape halfway down the tube.",
+    "rick owens": "The coat stands upright in the empty recess. Its hem is wet.",
+    "friedrich nietzsche": "Small hammer blows pass from bedrail to bedrail.",
+    "georges bataille": "There is sunlight under the drain cover. The bulb overhead is cold.",
+    "sam hoyek": "Somebody has signed for this plate before. The ink comes off on your fingers.",
+    "gabriel": "A voice reads the ward numbers aloud. Several doors answer to the same number.",
   };
 
-  if (Object.hasOwn(cameos, norm)) {
+  if (Object.hasOwn(transmissions, norm)) {
     return {
       type: "cameo",
       badge: "QIANLIYAN INTERCEPT",
-      line: cameos[norm],
+      line: transmissions[norm],
       triggerPulse: "gold",
     };
   }
@@ -213,33 +200,27 @@ export function detectEasterEgg(raw, aqTotal, synxTotal) {
 
 export const CORRUPTED_TICKER = [
   "0_tø_9_i_fоrgøt_høw_tø_cøunt_⌫",
-  "axsys_lag: 03:11 -> 03:10 // still_runиing",
-  "do nøt cøllapse 9 intø 0 (check digital reductiøn)",
+  "axsys_lag 03:11 → 03:10 // still_runиing",
+  "last cøntact in the fløør drain",
   "45_l3murs + 5_syzygies = 50_unrеsølvеd_bødies",
-  "mаchine_dеcisiøn_wаs_nøt_f1nаl_lol",
-  "5::4 requires bøth pøles visited [land 2025]",
-  "whу is my døør highlightеd in zøne 8::9",
+  "both pøles wet // sink current øpen",
 ];
 
 export const PLAIN_GLOSSARY = [
   {
-    term: "What is this place?",
-    text: "A 3D map of the CCRU Decimal Numogram (digits 0 to 9). Each tethered cloud holds one of 50 creatures sampled from a 64×64 diffusion model trained on nocturnal animals, medical scans, public-figure portraits, and optical diagrams.",
+    term: "Plate",
+    text: "There are fifty exposures on the register. Each hangs by a wire in the ward and carries a name and a tape.",
   },
   {
-    term: "Syzygy (Nine-Sum Twins)",
-    text: "The 10 digits pair up into 5 twins that add to nine: 9::0, 8::1, 7::2, 6::3, and 5::4. Subtracting each pair produces a directed flow called a Current.",
+    term: "Syzygy",
+    text: "Two poles whose numbers add to nine. Touch both to draw a current. The difference between the two numbers gives its destination.",
   },
   {
-    term: "Torque, Warp, and Plex",
-    text: "The central 6 digits (8,1,7,2,5,4) form a looping Time-Circuit called Torque. Above it hovers Warp (6,3); below lies Plex (9,0). Under basic arrows, you can leave the center for the outer realms, but never come back.",
+    term: "Torque, Warp, Plex",
+    text: "Torque carries the six-number circuit. Three and Six belong to Warp. Nine and Zero belong to Plex.",
   },
   {
-    term: "AQ vs. Synx Ciphers",
-    text: "AQ assigns 0 to 9 and A=10 through Z=35. Synx is Luís Gonçalves's modern cipher using the 36 divisors of 1260. Every sum here is computed live in JavaScript, never guessed by an LLM, honoring Nick Land's 2025 critique.",
-  },
-  {
-    term: "How to play / explore",
-    text: "Drag to look. Walk with WASD and change height with Q/E. Choose Ward, Breach or Corridor to move between rooms. Click a creature to read its plate, press Space to play its sound, or type a name with /.",
+    term: "Receiver dials",
+    text: "The AQ dial reads digits at face value and letters from A at 10 to Z at 35. Synx counts the same marks on a second scale, the thirty-six divisors of 1260.",
   },
 ];

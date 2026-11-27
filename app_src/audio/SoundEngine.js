@@ -26,6 +26,7 @@ export class SoundEngine {
     this.timeData = new Uint8Array(256);
     this.lastHoverAt = 0;
     this.onPlayStateChange = null;
+    this.listeners = new AbortController();
   }
 
   ensureContext() {
@@ -55,18 +56,20 @@ export class SoundEngine {
   attachAudioElement(el) {
     if (!el || this.audioEl === el) return;
     this.audioEl = el;
-    el.addEventListener("play", () => {
-      this.isPlaying = true;
-      this.onPlayStateChange?.(true);
-    });
-    el.addEventListener("pause", () => {
-      this.isPlaying = false;
-      this.onPlayStateChange?.(false);
-    });
-    el.addEventListener("ended", () => {
-      this.isPlaying = false;
-      this.onPlayStateChange?.(false);
-    });
+    const update = () => {
+      this.isPlaying = !el.paused && !el.ended;
+      this.onPlayStateChange?.(this.isPlaying);
+    };
+    for (const event of ["play", "pause", "ended", "error"]) {
+      el.addEventListener(event, update, { signal: this.listeners.signal });
+    }
+  }
+
+  dispose() {
+    this.listeners.abort();
+    this.stopClip();
+    this.mediaSource?.disconnect();
+    if (this.ctx && this.ctx.state !== "closed") this.ctx.close().catch(() => {});
   }
 
   connectMediaGraph() {

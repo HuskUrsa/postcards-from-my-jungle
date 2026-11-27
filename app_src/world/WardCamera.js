@@ -1,200 +1,240 @@
-import * as T from "three";
-const V = (x, y, z) => new T.Vector3(x, y, z);
-const half = (dt, h) => 1 - Math.exp((-Math.LN2 * dt) / h);
-const limit = T.MathUtils.clamp;
+import { Euler, Vector2, Vector3, MathUtils } from "three";
+import { EYE_HEIGHT } from "./WardCollision.js";
+
 const vistas = {
   overview: [
-    [0.92, 1.52, 4.46],
-    [-0.84, 1.34, -2.4],
+    [0.92, 4.46],
+    [-1.55, 1.53, 0.92],
   ],
   breach: [
-    [-3.26, 1.61, 0.48],
+    [-3.26, 0.48],
     [-0.52, 1.72, -2.51],
   ],
   corridor: [
-    [-0.95, 1.42, -7.5],
+    [-0.95, -7.5],
     [0.18, 0.85, -11.13],
   ],
 };
-function pose(eye, pivot) {
-  const d = eye.clone().sub(pivot);
-  return {
-    pivot: pivot.clone(),
-    yaw: Math.atan2(d.x, d.z),
-    pitch: Math.asin(d.y / d.length()),
-    logDistance: Math.log(d.length()),
-  };
-}
-function copy(p) {
-  return { ...p, pivot: p.pivot.clone() };
-}
-function offset(p) {
-  return V(
-    Math.sin(p.yaw) * Math.cos(p.pitch),
-    Math.sin(p.pitch),
-    Math.cos(p.yaw) * Math.cos(p.pitch),
-  ).multiplyScalar(Math.exp(p.logDistance));
-}
+
 export class WardCamera {
-  constructor(camera, canvas, onPick) {
+  constructor(camera, canvas, pick) {
     this.camera = camera;
     this.canvas = canvas;
-    this.abort = new AbortController();
+    this.pick = pick;
     this.keys = new Set();
+    this.turn = new Euler(0, 0, 0, "YXZ");
+    this.eye = new Vector3();
+    this.stick = new Vector2();
+    this.touches = new Map();
+    this.abort = new AbortController();
     this.reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.view("overview");
-    this.onPick = onPick;
-    const bind = (obj, k, fn) =>
-      obj.addEventListener(k, fn, { signal: this.abort.signal });
+    const bind = (target, name, fn) =>
+      target.addEventListener(name, fn, { signal: this.abort.signal });
+    canvas.style.touchAction = "none";
     bind(canvas, "pointerdown", (e) => {
-      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dist: 0 };
-      canvas.setPointerCapture(e.pointerId);
+      if (this.paused || e.button !== 0) return;
+      if (e.pointerType === "touch" || e.pointerType === "pen") {
+        canvas.setPointerCapture(e.pointerId);
+        const left =
+          e.clientX <
+          canvas.getBoundingClientRect().left + canvas.clientWidth * 0.5;
+        this.touches.set(e.pointerId, {
+          left,
+          x: e.clientX,
+          y: e.clientY,
+          lastX: e.clientX,
+          lastY: e.clientY,
+          moved: false,
+        });
+      } else if (this.playing) {
+        pick();
+      } else {
+        this.enter();
+      }
+    });
+    bind(document, "mousemove", (e) => {
+      if (
+        !this.playing ||
+        this.paused ||
+        (!this.captured && e.target !== canvas)
+      )
+        return;
+      this.look(e.movementX, e.movementY, 0.0023);
+      if (!this.captured) {
+        const rect = canvas.getBoundingClientRect();
+        const x = (2 * (e.clientX - rect.left)) / rect.width - 1;
+        this.edgeTurn = Math.sign(x) * Math.max(0, (Math.abs(x) - 0.78) / 0.22);
+      }
+    });
+    bind(canvas, "pointerleave", () => {
+      this.edgeTurn = 0;
     });
     bind(canvas, "pointermove", (e) => {
-      if (!this.drag || this.drag.id !== e.pointerId) return;
-      const dx = e.clientX - this.drag.x,
-        dy = e.clientY - this.drag.y;
-      this.drag.dist += Math.abs(dx) + Math.abs(dy);
-      this.drag.x = e.clientX;
-      this.drag.y = e.clientY;
-      if (this.drag.dist < 3 || this.locked) return;
-      this.manual();
-      const eye = this.state.pivot.clone().add(offset(this.state));
-      this.state.yaw -= dx * 0.004;
-      this.state.pitch = limit(this.state.pitch - dy * 0.004, -1.24, 1.24);
-      this.state.pivot.copy(eye.sub(offset(this.state)));
-      this.goal = copy(this.state);
+      const touch = this.touches.get(e.pointerId);
+      if (!touch || this.paused) return;
+      const dx = e.clientX - touch.x,
+        dy = e.clientY - touch.y;
+      if (Math.hypot(dx, dy) > 6) touch.moved = true;
+      if (touch.left) this.stick.set(dx / 46, dy / 46).clampLength(0, 1);
+      else this.look(e.clientX - touch.lastX, e.clientY - touch.lastY, 0.0045);
+      touch.lastX = e.clientX;
+      touch.lastY = e.clientY;
     });
-    bind(canvas, "pointerup", (e) => {
-      if (this.drag && this.drag.dist < 5) onPick(e);
-      this.drag = null;
+    const endTouch = (e) => {
+      const touch = this.touches.get(e.pointerId);
+      if (!touch) return;
+      if (touch.left) this.stick.set(0, 0);
+      this.touches.delete(e.pointerId);
+      if (e.type === "pointerup" && !touch.moved && !this.paused) pick(e);
+    };
+    bind(canvas, "pointerup", endTouch);
+    bind(canvas, "pointercancel", endTouch);
+    bind(document, "pointerlockchange", () => {
+      const captured = document.pointerLockElement === canvas;
+      if (this.captured && !captured) this.release();
+      this.captured = captured;
+      if (captured && (!this.playing || this.paused))
+        document.exitPointerLock();
     });
-    bind(canvas, "pointercancel", () => (this.drag = null));
     bind(window, "keydown", (e) => {
       if (
-        this.locked ||
+        this.paused ||
         e.metaKey ||
         e.ctrlKey ||
         e.altKey ||
-        e.target.closest?.("input,textarea,select")
+        e.target.closest?.("input,textarea,select,[contenteditable=true]")
       )
         return;
-      const k = e.key.toLowerCase();
-      if ("wasdqe".includes(k) && k.length === 1) {
-        this.manual();
-        this.keys.add(k);
+      const key = e.key.toLowerCase();
+      if (key === "escape") this.release();
+      if (key === "e" && !e.repeat) pick();
+      if (
+        [
+          "w",
+          "a",
+          "s",
+          "d",
+          "arrowup",
+          "arrowdown",
+          "arrowleft",
+          "arrowright",
+        ].includes(key)
+      ) {
+        e.preventDefault();
+        this.keys.add(key);
       }
     });
     bind(window, "keyup", (e) => this.keys.delete(e.key.toLowerCase()));
-    bind(window, "blur", () => {
-      this.keys.clear();
-      this.drag = null;
+    bind(window, "blur", () => this.release());
+    bind(document, "visibilitychange", () => {
+      if (document.hidden) this.release();
     });
   }
-  view(name) {
-    this.mode = name;
-    const narrow = this.canvas.parentElement.clientWidth < 720;
-    const [eye, target] =
-      narrow && name === "overview"
-        ? [
-            [0.04, 1.5, 4.15],
-            [-1.45, 1.36, -0.05],
-          ]
-        : vistas[name];
-    this.goal = pose(V(...eye), V(...target));
-    this.state = copy(this.goal);
-    this.keys.clear();
+
+  get paused() {
+    return this.locked || this.reading;
   }
-  focus(pos, r, angle = 0, snap = false) {
-    this.mode = "focus";
-    const mobile = this.canvas.clientWidth < 720;
-    const lateral = mobile ? 0 : r * 0.83,
-      dist = r * (mobile ? 4.55 : 3.5);
-    const eye = pos
-      .clone()
-      .add(V(Math.sin(angle) * dist, 0.12 * r, Math.cos(angle) * dist));
-    const pivot = pos
-      .clone()
-      .add(
-        V(
-          Math.cos(angle) * lateral,
-          mobile ? -r * 0.66 : 0,
-          -Math.sin(angle) * lateral,
-        ),
-      );
-    this.goal = pose(eye, pivot);
-    if (snap || this.reduced) this.state = copy(this.goal);
+  get locked() {
+    return this._locked;
   }
-  manual() {
-    if (this.mode !== "manual") {
-      this.mode = "manual";
-      this.goal = copy(this.state);
-    }
+  set locked(value) {
+    this._locked = value;
+    if (value) this.release();
   }
-  constrain(eye, previous) {
-    const allowed = (p) => {
-      const corridor = p.z < -6.78,
-        w = corridor ? 1.53 : 4.57;
-      if (Math.abs(p.x) > w || p.z > 7.7 || p.z < -17.7) return false;
-      const roof =
-        (corridor ? 1.9 : 2.35) +
-        (corridor ? 1 : 2.25) *
-          Math.sqrt(Math.max(0, 1 - (p.x / (corridor ? 1.78 : 5)) ** 2));
-      return p.y >= 0.34 && p.y <= roof - 0.2;
-    };
-    const p = previous.clone(),
-      delta = eye.clone().sub(p);
-    const n = Math.max(1, Math.ceil(delta.length() / 0.12));
-    delta.divideScalar(n);
-    for (let i = 0; i < n; i++)
-      for (const axis of ["x", "z", "y"]) {
-        if (!delta[axis]) continue;
-        const prior = p.clone();
-        p[axis] += delta[axis];
-        const knee = V(0, -0.66, 0);
-        if (
-          !allowed(p) ||
-          this.blocked?.(prior, p) ||
-          this.blocked?.(prior.clone().add(knee), p.clone().add(knee))
-        )
-          p[axis] = prior[axis];
+  get reading() {
+    return this._reading;
+  }
+  set reading(value) {
+    this._reading = value;
+    if (value) this.release();
+  }
+
+  enter() {
+    this._locked = this._reading = false;
+    this.playing = true;
+    this.canvas.focus({ preventScroll: true });
+    if (
+      matchMedia("(pointer: fine)").matches &&
+      document.pointerLockElement !== this.canvas
+    ) {
+      try {
+        this.canvas.requestPointerLock?.()?.catch(() => {});
+      } catch {
+        /* Embedded viewers may deny capture. */
       }
-    return p;
-  }
-  tick(dt, t) {
-    const s = this.state,
-      g = this.goal,
-      old = s.pivot.clone().add(offset(s));
-    const h = this.locked ? 0 : half(dt, 0.115);
-    s.pivot.lerp(g.pivot, h);
-    s.yaw += Math.atan2(Math.sin(g.yaw - s.yaw), Math.cos(g.yaw - s.yaw)) * h;
-    s.pitch += h * (g.pitch - s.pitch);
-    s.logDistance += h * (g.logDistance - s.logDistance);
-    if (this.mode === "manual") {
-      const key = (k) => Number(!this.locked && this.keys.has(k)),
-        x = key("d") - key("a"),
-        z = key("s") - key("w");
-      const d = V(
-        x * Math.cos(s.yaw) + z * Math.sin(s.yaw),
-        key("e") - key("q"),
-        -x * Math.sin(s.yaw) + z * Math.cos(s.yaw),
-      );
-      if (d.lengthSq()) s.pivot.addScaledVector(d.normalize(), dt * 2.45);
-      const eye = s.pivot.clone().add(offset(s));
-      s.pivot.add(this.constrain(eye, old).sub(eye));
-      this.goal = copy(s);
     }
-    const eye = s.pivot.clone().add(offset(s));
-    const breath =
-      this.reduced || this.reading || this.locked
-        ? 0
-        : 0.003 * Math.sin(t * Math.PI * 0.4);
-    this.camera.position.copy(eye);
-    this.camera.position.y += breath;
-    this.camera.lookAt(s.pivot);
+  }
+
+  release() {
+    this.playing = false;
+    this.edgeTurn = 0;
+    this.keys.clear();
+    this.stick.set(0, 0);
+    this.touches.clear();
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+  }
+
+  look(dx, dy, sensitivity) {
+    this.turn.y -= dx * sensitivity;
+    this.turn.x = MathUtils.clamp(this.turn.x - dy * sensitivity, -1.45, 1.45);
+  }
+
+  place(x, z, target) {
+    this.eye.set(x, EYE_HEIGHT, z);
+    this.camera.position.copy(this.eye);
+    this.camera.lookAt(target);
+    this.turn.setFromQuaternion(this.camera.quaternion, "YXZ");
+    this.camera.updateMatrixWorld();
+    this.keys.clear();
+    this.stick.set(0, 0);
+  }
+
+  view(name) {
+    const [[x, z], target] = vistas[name];
+    this.place(x, z, new Vector3(...target));
+    this.mode = name;
+  }
+
+  focus(pos, radius, angle = 0) {
+    const target = this.inspectionPoint?.(pos, radius, angle);
+    if (!target) return;
+    this.place(target.x, target.z, pos);
+    this.mode = "focus";
+  }
+
+  tick(dt) {
+    const press = (key) => Number(this.keys.has(key));
+    if (!this.paused) {
+      const edge = this.playing && !this.captured ? this.edgeTurn || 0 : 0;
+      this.turn.y +=
+        (press("arrowleft") - press("arrowright") - edge) * dt * 1.55;
+      this.turn.x = MathUtils.clamp(
+        this.turn.x + (press("arrowup") - press("arrowdown")) * dt * 1.3,
+        -1.45,
+        1.45,
+      );
+    }
+    const x = this.stick.x + press("d") - press("a");
+    const z = this.stick.y + press("s") - press("w");
+    if (!this.paused && this.collision && (x || z)) {
+      const speed = (2.3 * dt) / Math.max(1, Math.hypot(x, z));
+      const sin = Math.sin(this.turn.y),
+        cos = Math.cos(this.turn.y);
+      this.collision.move(
+        this.eye,
+        (cos * x + sin * z) * speed,
+        (-sin * x + cos * z) * speed,
+      );
+      this.mode = "manual";
+    }
+    this.camera.position.copy(this.eye);
+    this.camera.quaternion.setFromEuler(this.turn);
     this.camera.updateMatrixWorld();
   }
+
   dispose() {
+    this.release();
     this.abort.abort();
   }
 }

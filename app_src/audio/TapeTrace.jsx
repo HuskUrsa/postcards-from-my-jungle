@@ -18,17 +18,17 @@ async function envelope(src) {
       if (Math.abs(pcm[j]) > Math.abs(peak)) peak = pcm[j];
     points.push(peak);
   }
-  return { points, duration: audio.duration };
+  return { points, scale: Math.max(0.12, ...points.map(Math.abs)), duration: audio.duration };
 }
 export function TapeTrace({ src, player }) {
   const ref = useRef(null);
   useEffect(() => {
-    let closed = false,
-      id = 0;
+    let closed = false;
+    const listeners = new AbortController();
     if (!cache.has(src)) cache.set(src, envelope(src));
     cache
       .get(src)
-      .then(({ points, duration }) => {
+      .then(({ points, scale, duration }) => {
         const draw = () => {
           if (closed) return;
           const c = ref.current,
@@ -41,7 +41,6 @@ export function TapeTrace({ src, player }) {
           ctx.moveTo(0, h / 2);
           ctx.lineTo(w, h / 2);
           ctx.stroke();
-          const scale = Math.max(0.12, ...points.map(Math.abs));
           ctx.strokeStyle = "#ceba9c";
           ctx.lineWidth = 1.25;
           ctx.beginPath();
@@ -59,8 +58,12 @@ export function TapeTrace({ src, player }) {
           ctx.fillRect((w * elapsed) / duration, 2, 2, h - 4);
           c.nextElementSibling.textContent =
             elapsed.toFixed(1) + " / " + duration.toFixed(1) + " s";
-          id = requestAnimationFrame(draw);
+
         };
+        if (closed) return;
+        for (const event of ["timeupdate", "seeked", "loadedmetadata", "emptied", "ended"]) {
+          player.current?.addEventListener(event, draw, { signal: listeners.signal });
+        }
         draw();
       })
       .catch((e) => {
@@ -69,14 +72,14 @@ export function TapeTrace({ src, player }) {
       });
     return () => {
       closed = true;
-      cancelAnimationFrame(id);
+      listeners.abort();
     };
   }, [src, player]);
   return (
     <div className="tape">
       <canvas
         ref={ref}
-        aria-label="Decoded waveform of the selected AudioLDM recording"
+        aria-label="Waveform of the selected tape"
         width={640}
         height={54}
       />
